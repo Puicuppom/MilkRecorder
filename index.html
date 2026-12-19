@@ -692,27 +692,40 @@ function durText(ms) { const m = Math.round(Math.abs(ms) / 60000), hh = Math.flo
 const VAPID_PUBLIC = 'BOHPc_7UxrG2almnQ1hCecYR0BQIeI1onMO7ugSoTtJdjLnVpdQwdWgGHRknMqhV7NCofOUby3ygruFXg1xs7uQ';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const b64ToBytes = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let pushStep = () => {};
 async function getPushSub(create) {
-  const reg = await navigator.serviceWorker.ready;
+  pushStep('กำลังเตรียมระบบแจ้งเตือนของเครื่อง…');
+  let reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) reg = await navigator.serviceWorker.register('sw.js');
+  reg = await withTimeout(navigator.serviceWorker.ready, 10000, 'ระบบแจ้งเตือนของเครื่องยังไม่พร้อม ลองปิดแอปแล้วเปิดใหม่');
   let sub = await reg.pushManager.getSubscription();
-  if (!sub && create) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+  if (!sub && create) {
+    pushStep('กำลังลงทะเบียนเครื่องนี้กับ Apple/Google…');
+    sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) }), 20000, 'ลงทะเบียนแจ้งเตือนไม่สำเร็จ (หมดเวลา)');
+  }
   return sub;
 }
 // ส่งการตั้งค่าของเครื่องนี้ไปเก็บใน Supabase (test = ขอให้เซิร์ฟเวอร์ส่งแจ้งเตือนทดสอบ)
 async function syncPush(r, test = false) {
-  if (!pushSupported()) throw new Error('เครื่องนี้ไม่รองรับการแจ้งเตือน (iPhone ต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอนก่อน)');
+  if (isIOS && !isStandalone()) throw new Error('บน iPhone ต้องเปิดแอปจากไอคอนบนหน้าจอโฮม (กดแชร์ > "เพิ่มไปยังหน้าจอโฮม") ไม่ใช่เปิดใน Safari');
+  if (!pushSupported()) throw new Error('เครื่องนี้ไม่รองรับการแจ้งเตือน' + (isIOS ? ' (ต้องเป็น iOS 16.4 ขึ้นไป)' : ''));
   if (!r.on) {
     const sub = await getPushSub(false);
     if (sub) { await db.rpc('push_delete', { p_endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
     return;
   }
   if (Notification.permission !== 'granted') {
+    pushStep('กรุณากด "อนุญาต" การแจ้งเตือน');
     const p = await Notification.requestPermission();
-    if (p !== 'granted') throw new Error('ยังไม่ได้อนุญาตการแจ้งเตือน');
+    if (p !== 'granted') throw new Error(p === 'denied' ? 'การแจ้งเตือนถูกปิดไว้ เปิดได้ที่ การตั้งค่า > การแจ้งเตือน > MilkRecorder' : 'ยังไม่ได้อนุญาตการแจ้งเตือน');
   }
   const j = (await getPushSub(true)).toJSON();
-  const { error } = await db.rpc('push_save', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
-    p_every_min: Math.round(r.every * 60), p_lead_min: r.lead, p_enabled: true, p_test: test });
+  pushStep('กำลังบันทึกการตั้งค่า…');
+  const { error } = await withTimeout(db.rpc('push_save', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
+    p_every_min: Math.round(r.every * 60), p_lead_min: r.lead, p_enabled: true, p_test: test }), 15000, 'เชื่อมต่อ Supabase ไม่ได้ (หมดเวลา)');
   if (error) throw new Error(/push_save|function/i.test(error.message) ? 'ยังไม่ได้รัน SQL ระบบเตือนใน Supabase' : error.message);
 }
 // แสดงผลบนการ์ดนาฬิกา (การเด้งเตือนมาจากเซิร์ฟเวอร์)
@@ -740,8 +753,8 @@ $('remind-btn').onclick = () => {
     <div class="hint" id="r-hint"></div>
     <div class="btn-row"><button class="btn" id="r-test">ส่งทดสอบ</button><button class="btn primary" id="r-save">บันทึก</button></div>
   </div></div>`;
-  const p = pushSupported() ? Notification.permission : 'unsupported';
-  $('r-hint').innerHTML = (p === 'granted' ? '✅ อนุญาตการแจ้งเตือนแล้ว' : p === 'denied' ? '⚠️ การแจ้งเตือนถูกปิด เปิดได้ที่การตั้งค่าของมือถือ' : p === 'unsupported' ? '⚠️ เครื่องนี้ยังเด้งเตือนไม่ได้ (iPhone ต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอน, iOS 16.4 ขึ้นไป)' : 'กดบันทึกแล้วเครื่องจะถามสิทธิ์แจ้งเตือน ให้กด "อนุญาต"')
+  const p = isIOS && !isStandalone() ? 'ios-browser' : pushSupported() ? Notification.permission : 'unsupported';
+  $('r-hint').innerHTML = (p === 'ios-browser' ? '⚠️ ตอนนี้เปิดอยู่ใน Safari ต้องกดแชร์ > "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดแอปจากไอคอนก่อน ถึงจะเด้งเตือนได้' : p === 'granted' ? '✅ อนุญาตการแจ้งเตือนแล้ว' : p === 'denied' ? '⚠️ การแจ้งเตือนถูกปิด เปิดได้ที่การตั้งค่าของมือถือ' : p === 'unsupported' ? '⚠️ เครื่องนี้ยังเด้งเตือนไม่ได้ (iPhone ต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอน, iOS 16.4 ขึ้นไป)' : 'กดบันทึกแล้วเครื่องจะถามสิทธิ์แจ้งเตือน ให้กด "อนุญาต"')
     + '<br>นับจากมื้อล่าสุดของทุกคนที่ใช้แอป อาจช้าไปได้ราว 1 นาที';
   $('r-on').onclick = (e) => { r.on = !r.on; e.currentTarget.classList.toggle('on', r.on); };
   const se = (d) => { r.every = Math.min(8, Math.max(0.5, r.every + d)); $('r-e').textContent = hrsText(r.every); };
@@ -750,10 +763,14 @@ $('remind-btn').onclick = () => {
   $('r-l-').onclick = () => sl(-5); $('r-l+').onclick = () => sl(5);
   document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
   const apply = async (test) => {
-    const btn = $(test ? 'r-test' : 'r-save'); btn.disabled = true;
+    const bt = $('r-test'), bs = $('r-save'), hint = $('r-hint');
+    const show = (html, cls) => { hint.innerHTML = html; hint.style.color = cls === 'err' ? '#D9365E' : ''; };
+    pushStep = (m) => show('⏳ ' + esc(m));
+    bt.disabled = bs.disabled = true;
     if (test) r.on = true;
     try { await syncPush(r, test); }
-    catch (err) { btn.disabled = false; toast('ตั้งเตือนไม่สำเร็จ: ' + err.message, null, null, 6000); return; }
+    catch (err) { bt.disabled = bs.disabled = false; show('⚠️ ตั้งเตือนไม่สำเร็จ: ' + esc(err.message || err), 'err'); return; }
+    finally { pushStep = () => {}; }
     remind = r; closeModal(); saveRemind();
     if (test) toast('ส่งแล้ว จะเด้งภายใน 1 นาที ลองปิดแอปรอดูได้', null, null, 6000);
     else toast(r.on ? `เปิดเตือนแล้ว: ไม่ได้กินครบ ${hrsText(r.every)}${r.lead ? ' · ล่วงหน้า ' + r.lead + ' นาที' : ''}` : 'ปิดการเตือนแล้ว');
