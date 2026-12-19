@@ -85,6 +85,10 @@
     display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .1s}
   .save-btn:active{transform:scale(.97)}
   .save-btn:disabled{opacity:.6}
+  .save-bar{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));padding:10px 16px 8px;z-index:9;
+    background:linear-gradient(180deg,rgba(234,230,255,0),rgba(234,230,255,.95) 40%)}
+  .save-bar .save-btn{max-width:448px;margin:0 auto}
+  body.rec{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
 
   /* list */
   .sec-title{display:flex;align-items:baseline;justify-content:space-between;margin:20px 4px 10px}
@@ -222,7 +226,6 @@
         </div>
         <button class="step-btn plus" id="plus" aria-label="เพิ่ม 0.5 ออนซ์">+</button>
       </div>
-      <div class="chips" id="chips"></div>
 
       <div class="time-row">
         <span class="lbl">เวลาให้นม</span>
@@ -233,12 +236,12 @@
       </div>
       <input type="datetime-local" id="custom-time" class="mt8 hidden">
       <div class="type-row" id="type-row">
-        <button class="type-btn" data-t="นมแม่"><span class="e">🤱</span>นมแม่</button>
         <button class="type-btn" data-t="นมผง"><span class="e">🍼</span>นมผง</button>
+        <button class="type-btn" data-t="นมแม่"><span class="e">🤱</span>นมแม่</button>
       </div>
     </div>
 
-    <button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button>
+    <div class="save-bar" id="save-bar"><button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button></div>
 
     <div class="sec-title"><h2>มื้อวันนี้</h2><span>แตะเพื่อแก้ไข</span></div>
     <div class="split" id="today-split" style="margin:-4px 4px 8px"></div>
@@ -300,8 +303,8 @@ let useNow = true;
 let range = 7;
 let started = false;
 let selDay = null;
-let milkType = localStorage.getItem('mr_type') || 'นมแม่';
-const TYPES = ['นมแม่', 'นมผง'];
+let milkType = localStorage.getItem('mr_type2') || 'นมผง';
+const TYPES = ['นมผง', 'นมแม่'];
 const typeIcon = (t) => t === 'นมผง' ? '🍼' : t === 'นมแม่' ? '🤱' : '🍼';
 const typeTag = (t) => t === 'นมแม่' ? '<span class="tag m">นมแม่</span>' : t === 'นมผง' ? '<span class="tag f">นมผง</span>' : (t ? esc(t) : '');
 function splitText(list) {
@@ -310,7 +313,7 @@ function splitText(list) {
   return (m || f) ? `🤱 นมแม่ ${fmtOz(m)} oz · 🍼 นมผง ${fmtOz(f)} oz` : '';
 }
 function setType(t) {
-  milkType = t; localStorage.setItem('mr_type', t);
+  milkType = t; localStorage.setItem('mr_type2', t);
   document.querySelectorAll('#type-row .type-btn').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
 }
 
@@ -332,6 +335,7 @@ $('login-form').addEventListener('submit', async (e) => {
 $('logout-btn').onclick = async () => { if (confirm('ออกจากระบบ?')) await db.auth.signOut(); };
 
 function showView(loggedIn) {
+  document.body.classList.toggle('rec', loggedIn && !$('tab-record').classList.contains('hidden'));
   $('login-view').classList.toggle('hidden', loggedIn);
   $('app-view').classList.toggle('hidden', !loggedIn);
   $('nav').classList.toggle('hidden', !loggedIn);
@@ -419,10 +423,7 @@ function setAmount(v) {
   localStorage.setItem('mr_amount', amount);
   $('amount').textContent = amount.toFixed(1);
   $('amount-ml').textContent = `≈ ${Math.round(amount * OZ_ML)} มล.`;
-  document.querySelectorAll('#chips .chip').forEach((c) => c.classList.toggle('on', +c.dataset.v === amount));
 }
-$('chips').innerHTML = [1, 1.5, 2, 2.5, 3, 4].map((v) => `<button class="chip" data-v="${v}">${v}</button>`).join('');
-$('chips').onclick = (e) => { const c = e.target.closest('.chip'); if (c) setAmount(+c.dataset.v); };
 function holdRepeat(el, fn) {   // กดค้างเพื่อเพิ่ม/ลดต่อเนื่อง
   let t1, t2;
   const stop = () => { clearTimeout(t1); clearInterval(t2); };
@@ -562,6 +563,8 @@ $('nav').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
   $('tab-record').classList.toggle('hidden', b.dataset.tab !== 'record');
+  $('save-bar').classList.toggle('hidden', b.dataset.tab !== 'record');
+  document.body.classList.toggle('rec', b.dataset.tab === 'record');
   $('tab-report').classList.toggle('hidden', b.dataset.tab !== 'report');
   window.scrollTo(0, 0);
 };
