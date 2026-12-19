@@ -100,6 +100,17 @@
   .feed .pending{font-size:11px;color:#C99400}
   .empty{text-align:center;color:var(--muted);padding:18px 0;font-size:14px}
 
+  /* milk type */
+  .type-row{display:flex;gap:10px;margin-top:12px}
+  .type-btn{flex:1;padding:12px 8px;border-radius:16px;border:2px solid #ECE8F6;background:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .12s}
+  .type-btn .e{font-size:22px}
+  .type-btn.on[data-t="นมแม่"]{border-color:var(--pink);background:var(--pink-soft);color:#D9456B}
+  .type-btn.on[data-t="นมผง"]{border-color:var(--blue);background:var(--blue-soft);color:#4C6FD8}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:8px}
+  .tag.m{background:var(--pink-soft);color:#D9456B}
+  .tag.f{background:var(--blue-soft);color:#4C6FD8}
+  .split{font-size:12px;color:var(--muted);margin:-2px 0 6px}
+
   /* clock */
   .clock{text-align:center;padding:14px 16px 12px;background:linear-gradient(135deg,#3D3A5C,#5B5690);color:#fff}
   .clock .hm{font-size:56px;font-weight:500;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
@@ -221,12 +232,16 @@
         </div>
       </div>
       <input type="datetime-local" id="custom-time" class="mt8 hidden">
-      <input type="text" id="note" class="mt8" placeholder="หมายเหตุ (ถ้ามี) เช่น นมแม่ / นมผง">
+      <div class="type-row" id="type-row">
+        <button class="type-btn" data-t="นมแม่"><span class="e">🤱</span>นมแม่</button>
+        <button class="type-btn" data-t="นมผง"><span class="e">🍼</span>นมผง</button>
+      </div>
     </div>
 
     <button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button>
 
     <div class="sec-title"><h2>มื้อวันนี้</h2><span>แตะเพื่อแก้ไข</span></div>
+    <div class="split" id="today-split" style="margin:-4px 4px 8px"></div>
     <div class="card" id="today-list"></div>
   </section>
 
@@ -285,6 +300,19 @@ let useNow = true;
 let range = 7;
 let started = false;
 let selDay = null;
+let milkType = localStorage.getItem('mr_type') || 'นมแม่';
+const TYPES = ['นมแม่', 'นมผง'];
+const typeIcon = (t) => t === 'นมผง' ? '🍼' : t === 'นมแม่' ? '🤱' : '🍼';
+const typeTag = (t) => t === 'นมแม่' ? '<span class="tag m">นมแม่</span>' : t === 'นมผง' ? '<span class="tag f">นมผง</span>' : (t ? esc(t) : '');
+function splitText(list) {
+  const sum = (t) => list.filter((f) => f.note === t).reduce((s, f) => s + +f.amount_oz, 0);
+  const m = sum('นมแม่'), f = sum('นมผง');
+  return (m || f) ? `🤱 นมแม่ ${fmtOz(m)} oz · 🍼 นมผง ${fmtOz(f)} oz` : '';
+}
+function setType(t) {
+  milkType = t; localStorage.setItem('mr_type', t);
+  document.querySelectorAll('#type-row .type-btn').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+}
 
 // ===== Toast & modal =====
 function toast(msg, actionLabel, action, ms = 3500) {
@@ -346,7 +374,7 @@ async function saveFeeding() {
     if (!v) { toast('กรุณาเลือกเวลา'); return; }
     when = new Date(v);
   }
-  const row = { fed_at: when.toISOString(), amount_oz: amount, note: $('note').value.trim() || null };
+  const row = { fed_at: when.toISOString(), amount_oz: amount, note: milkType };
   const btn = $('save-btn'); btn.disabled = true;
   const { data, error } = await db.from(TABLE).insert(row).select('id, fed_at, amount_oz, note').single();
   btn.disabled = false;
@@ -362,7 +390,7 @@ async function saveFeeding() {
     if (navigator.vibrate) navigator.vibrate(30);
   }
   sortFeedings(); renderAll();
-  $('note').value = ''; setUseNow(true);
+  setUseNow(true);
   $('today-total').classList.remove('pop'); void $('today-total').offsetWidth; $('today-total').classList.add('pop');
 }
 
@@ -425,9 +453,9 @@ function agoText(d) {
 function feedRow(f, withDate = false) {
   const d = new Date(f.fed_at);
   return `<div class="feed" data-id="${esc(f.id)}">
-    <div class="dot">🍼</div>
+    <div class="dot">${typeIcon(f.note)}</div>
     <div><div class="t">${timeStr(d)} น.</div>
-      <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${esc(f.note || '')}${f._pending ? ' <span class="pending">• รอส่ง</span>' : ''}</div></div>
+      <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${typeTag(f.note)}${f._pending ? ' <span class="pending">• รอส่ง</span>' : ''}</div></div>
     <div class="oz">${fmtOz(+f.amount_oz)} <small>oz</small></div></div>`;
 }
 function renderAll() {
@@ -436,6 +464,7 @@ function renderAll() {
   const total = today.reduce((s, f) => s + +f.amount_oz, 0);
   $('today-total').innerHTML = `${fmtOz(total)} <small>oz</small>`;
   $('today-count').textContent = `${today.length} มื้อ · ≈ ${Math.round(total * OZ_ML)} มล.`;
+  $('today-split').textContent = splitText(today);
   const last = feedings.find((f) => new Date(f.fed_at) <= now) || feedings[0];
   if (last) {
     const d = new Date(last.fed_at);
@@ -482,6 +511,7 @@ function renderReport() {
   const dname = dayKey(sel.d) === dayKey(new Date()) ? 'วันนี้ · ' : '';
   $('day-detail').innerHTML = `<div class="detail-head"><b>${dname}${sel.d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
       <span><b style="color:var(--ink)">${fmtOz(sel.total)}</b> oz · ${sel.list.length} มื้อ</span></div>
+    ${splitText(sel.list) ? `<div class="split">${splitText(sel.list)}</div>` : ''}
     ${sel.list.length ? sel.list.map((f) => feedRow(f)).join('') : '<div class="empty">ไม่มีบันทึก</div>'}`;
 }
 $('chart').onclick = (e) => { const c = e.target.closest('.col'); if (c) { selDay = c.dataset.k; renderReport(); } };
@@ -505,7 +535,7 @@ function openEdit(f) {
       <button class="step-btn plus" id="e-plus">+</button>
     </div>
     <input type="datetime-local" id="e-time" class="mt12" value="${toLocalInput(new Date(f.fed_at))}">
-    <input type="text" id="e-note" class="mt8" placeholder="หมายเหตุ" value="${esc(f.note || '')}">
+    <div class="type-row" id="e-type">${TYPES.map((t) => `<button class="type-btn ${f.note === t ? 'on' : ''}" data-t="${t}"><span class="e">${typeIcon(t)}</span>${t}</button>`).join('')}</div>
     <div class="btn-row">
       <button class="btn danger" id="e-del">ลบ</button>
       <button class="btn" id="e-cancel">ยกเลิก</button>
@@ -513,6 +543,9 @@ function openEdit(f) {
     </div></div></div>`;
   const set = (v) => { a = Math.min(MAX, Math.max(MIN, Math.round(v * 2) / 2)); $('e-amount').textContent = a.toFixed(1); };
   $('e-minus').onclick = () => set(a - STEP); $('e-plus').onclick = () => set(a + STEP);
+  let et = f.note;
+  $('e-type').onclick = (e) => { const b = e.target.closest('.type-btn'); if (!b) return; et = b.dataset.t;
+    $('e-type').querySelectorAll('.type-btn').forEach((x) => x.classList.toggle('on', x === b)); };
   $('e-cancel').onclick = closeModal;
   document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
   $('e-del').onclick = () => { closeModal(); deleteFeeding(f); };
@@ -520,7 +553,7 @@ function openEdit(f) {
     const t = $('e-time').value; if (!t) return toast('กรุณาเลือกเวลา');
     closeModal();
     if (f._pending) return toast('รายการนี้ยังรอส่ง แก้ไขได้หลังส่งสำเร็จ');
-    updateFeeding(f.id, { amount_oz: a, fed_at: new Date(t).toISOString(), note: $('e-note').value.trim() || null });
+    updateFeeding(f.id, { amount_oz: a, fed_at: new Date(t).toISOString(), note: et || null });
   };
 }
 
@@ -534,6 +567,8 @@ $('nav').onclick = (e) => {
 };
 
 setAmount(amount);
+setType(milkType);
+$('type-row').onclick = (e) => { const b = e.target.closest('.type-btn'); if (b) setType(b.dataset.t); };
 function tickClock() {
   const n = new Date();
   $('clock-hm').innerHTML = `${pad(n.getHours())}<span class="colon">:</span>${pad(n.getMinutes())}<span class="s">${pad(n.getSeconds())}</span>`;
