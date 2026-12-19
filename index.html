@@ -664,7 +664,7 @@ function tickClock() {
   if (n.getSeconds() === 0 || !$('today-label').textContent) $('today-label').textContent = n.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 tickClock(); setInterval(tickClock, 1000);
-setInterval(() => { if (started) renderAll(); }, 30000);
+setInterval(() => { if (started && !document.hidden) loadData(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadData(); flushQueue(); } });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
