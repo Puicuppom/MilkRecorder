@@ -95,7 +95,11 @@
   .sec-title h2{font-size:16px;font-weight:500;margin:0}
   .sec-title span{font-size:13px;color:var(--muted)}
   .feed{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #F0EDF7}
-  .feed:last-child{border-bottom:0}
+  .swipe{position:relative;overflow:hidden;border-bottom:1px solid #F0EDF7}
+  .swipe:last-child{border-bottom:0}
+  .swipe-bg{position:absolute;inset:0;background:linear-gradient(90deg,#FFB3C0,var(--danger));color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:20px;font-size:15px;font-weight:500;border-radius:14px;opacity:0}
+  .swipe .feed{background:#fff;touch-action:pan-y;position:relative;border-bottom:0;padding-left:6px;padding-right:6px}
+  .swipe .feed.anim{transition:transform .2s ease}
   .feed .dot{width:42px;height:42px;border-radius:14px;background:var(--milk);display:grid;place-items:center;font-size:20px;flex:none}
   .feed .t{font-weight:500;font-size:17px}
   .feed .n{font-size:12px;color:var(--muted)}
@@ -164,6 +168,7 @@
   .btn{flex:1;padding:14px;border-radius:16px;font-size:16px;background:#F2F0FA}
   .btn.primary{background:var(--ink);color:#fff}
   .btn.danger{background:#FFE6EA;color:var(--danger)}
+  body.rec .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
   .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;
     padding:12px 16px;border-radius:16px;font-size:14px;z-index:40;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow);max-width:92vw}
   .toast button{color:#FFC2D0;font-weight:500}
@@ -243,7 +248,7 @@
 
     <div class="save-bar" id="save-bar"><button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button></div>
 
-    <div class="sec-title"><h2>มื้อวันนี้</h2><span>แตะเพื่อแก้ไข</span></div>
+    <div class="sec-title"><h2>มื้อวันนี้</h2><span>แตะเพื่อแก้ไข · ปัดซ้ายเพื่อลบ</span></div>
     <div class="split" id="today-split" style="margin:-4px 4px 8px"></div>
     <div class="card" id="today-list"></div>
   </section>
@@ -453,11 +458,11 @@ function agoText(d) {
 }
 function feedRow(f, withDate = false) {
   const d = new Date(f.fed_at);
-  return `<div class="feed" data-id="${esc(f.id)}">
+  return `<div class="swipe"><div class="swipe-bg">🗑 ลบ</div><div class="feed" data-id="${esc(f.id)}">
     <div class="dot">${typeIcon(f.note)}</div>
     <div><div class="t">${timeStr(d)} น.</div>
       <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${typeTag(f.note)}${f._pending ? ' <span class="pending">• รอส่ง</span>' : ''}</div></div>
-    <div class="oz">${fmtOz(+f.amount_oz)} <small>oz</small></div></div>`;
+    <div class="oz">${fmtOz(+f.amount_oz)} <small>oz</small></div></div></div>`;
 }
 function renderAll() {
   const now = new Date();
@@ -522,7 +527,42 @@ $('ranges').onclick = (e) => {
 };
 
 // ===== Edit modal =====
+// ปัดซ้ายเพื่อลบ
+let swipeJustHappened = false;
+function enableSwipe(container) {
+  let row = null, bg = null, x0 = 0, y0 = 0, dx = 0, mode = null;
+  container.addEventListener('pointerdown', (e) => {
+    row = e.target.closest('.feed'); if (!row) return;
+    bg = row.previousElementSibling; x0 = e.clientX; y0 = e.clientY; dx = 0; mode = null; row.classList.remove('anim');
+  });
+  container.addEventListener('pointermove', (e) => {
+    if (!row) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) { mode = 'swipe'; row.setPointerCapture(e.pointerId); } else if (Math.abs(my) > 10) { row = null; return; } else return; }
+    dx = Math.min(0, mx);
+    row.style.transform = `translateX(${dx}px)`;
+    bg.style.opacity = Math.min(1, -dx / 80);
+  });
+  const end = () => {
+    if (!row) return;
+    const r = row, b = bg, w = r.offsetWidth; row = null;
+    if (mode !== 'swipe') return;
+    swipeJustHappened = true; setTimeout(() => (swipeJustHappened = false), 50);
+    r.classList.add('anim');
+    if (-dx > w * 0.35) {
+      r.style.transform = `translateX(-${w}px)`;
+      const f = feedings.find((x) => String(x.id) === r.dataset.id);
+      setTimeout(() => { if (f) deleteFeeding(f); }, 180);
+      if (navigator.vibrate) navigator.vibrate(20);
+    } else { r.style.transform = ''; b.style.opacity = 0; }
+  };
+  container.addEventListener('pointerup', end);
+  container.addEventListener('pointercancel', end);
+}
+enableSwipe($('today-list')); enableSwipe($('day-detail'));
+
 $('day-detail').onclick = $('today-list').onclick = (e) => {
+  if (swipeJustHappened) return;
   const row = e.target.closest('.feed'); if (!row) return;
   const f = feedings.find((x) => String(x.id) === row.dataset.id); if (f) openEdit(f);
 };
