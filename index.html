@@ -100,23 +100,32 @@
   .feed .pending{font-size:11px;color:#C99400}
   .empty{text-align:center;color:var(--muted);padding:18px 0;font-size:14px}
 
+  /* clock */
+  .clock{text-align:center;padding:14px 16px 12px;background:linear-gradient(135deg,#3D3A5C,#5B5690);color:#fff}
+  .clock .hm{font-size:56px;font-weight:500;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
+  .clock .hm .s{font-size:26px;opacity:.6;margin-left:4px}
+  .clock .hm .colon{animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .clock .dt{font-size:13px;opacity:.75;font-weight:300;margin-top:6px}
+
   /* report */
+  .chart{display:flex;align-items:flex-end;gap:4px;height:180px;position:relative}
+  .chart .avg{position:absolute;left:0;right:0;border-top:1.5px dashed #FF9DB3;pointer-events:none}
+  .chart .avg span{position:absolute;left:0;top:-16px;font-size:10px;color:var(--pink);background:#fff;padding:0 4px;border-radius:6px}
+  .col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;padding:0}
+  .col .v{font-size:10px;color:var(--muted);white-space:nowrap;height:13px;line-height:13px}
+  .col .b{width:100%;max-width:34px;min-height:3px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,#FFB3C4,var(--blue));opacity:.55;transition:opacity .15s}
+  .col.empty .b{background:#ECE8F6;opacity:1}
+  .col.sel .b{opacity:1;box-shadow:0 4px 10px rgba(122,156,250,.35)}
+  .col .d{font-size:10px;color:var(--muted);white-space:nowrap;height:13px;line-height:13px}
+  .col.sel .d{color:var(--ink);font-weight:500}
+  .detail-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+  .detail-head b{font-weight:500;font-size:16px}
+  .detail-head span{font-size:14px;color:var(--muted);white-space:nowrap}
+
   .ranges{display:flex;gap:8px;margin-bottom:14px}
   .ranges button{flex:1;padding:10px;border-radius:14px;background:var(--card);font-size:14px;box-shadow:var(--shadow)}
   .ranges button.on{background:var(--ink);color:#fff}
-  .day{padding:12px 2px;border-bottom:1px solid #F0EDF7}
-  .day:last-child{border-bottom:0}
-  .day-head{display:flex;align-items:center;gap:10px;width:100%;text-align:left}
-  .day-name{width:86px;flex:none}
-  .day-name b{display:block;font-weight:500;font-size:15px}
-  .day-name small{color:var(--muted);font-size:11px}
-  .bar{flex:1;height:14px;background:#F2F0FA;border-radius:8px;overflow:hidden}
-  .bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--blue),var(--pink))}
-  .day-total{width:74px;text-align:right;flex:none}
-  .day-total b{font-weight:600;font-size:16px}
-  .day-total small{display:block;font-size:11px;color:var(--muted)}
-  .day-detail{margin:8px 0 0 96px;display:flex;flex-wrap:wrap;gap:6px}
-  .day-detail span{font-size:12px;background:var(--milk);padding:4px 9px;border-radius:10px}
 
   /* bottom nav */
   nav{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));
@@ -165,7 +174,7 @@
 <div id="app-view" class="wrap hidden">
   <header>
     <img src="icon-192.png" alt="">
-    <div><h1>MilkRecorder</h1><small id="today-label"></small></div>
+    <div><h1>MilkRecorder</h1><small>บันทึกการกินนมของลูก</small></div>
     <div class="sp"></div>
     <button class="icon-btn" id="logout-btn" title="ออกจากระบบ">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
@@ -174,6 +183,10 @@
 
   <!-- RECORD TAB -->
   <section id="tab-record">
+    <div class="card clock">
+      <div class="hm" id="clock-hm">--:--</div>
+      <div class="dt" id="today-label"></div>
+    </div>
     <div class="row">
       <div class="card stat pink">
         <div class="lbl">มื้อล่าสุด</div>
@@ -228,8 +241,11 @@
       <div class="card stat pink"><div class="lbl">เฉลี่ยต่อวัน</div><div class="val" id="r-avg">0 <small>oz</small></div><div class="sub" id="r-avgml"></div></div>
       <div class="card stat blue"><div class="lbl">มื้อต่อวัน (เฉลี่ย)</div><div class="val" id="r-feeds">0</div><div class="sub" id="r-per">–</div></div>
     </div>
-    <div class="sec-title"><h2>รายวัน</h2><span>แตะวันเพื่อดูรายมื้อ</span></div>
-    <div class="card" id="report-list"></div>
+    <div class="card">
+      <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะแท่งเพื่อดูรายมื้อ</span></div>
+      <div class="chart" id="chart"></div>
+    </div>
+    <div class="card" id="day-detail"></div>
   </section>
 </div>
 
@@ -268,6 +284,7 @@ let amount = parseFloat(localStorage.getItem('mr_amount')) || 2;
 let useNow = true;
 let range = 7;
 let started = false;
+let selDay = null;
 
 // ===== Toast & modal =====
 function toast(msg, actionLabel, action, ms = 3500) {
@@ -415,7 +432,6 @@ function feedRow(f, withDate = false) {
 }
 function renderAll() {
   const now = new Date();
-  $('today-label').textContent = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' });
   const today = feedings.filter((f) => dayKey(new Date(f.fed_at)) === dayKey(now));
   const total = today.reduce((s, f) => s + +f.amount_oz, 0);
   $('today-total').innerHTML = `${fmtOz(total)} <small>oz</small>`;
@@ -449,25 +465,33 @@ function renderReport() {
   $('r-feeds').textContent = feedsAvg ? feedsAvg.toFixed(1) : '0';
   $('r-per').textContent = feedsAvg ? `มื้อละ ≈ ${fmtOz(avg / feedsAvg)} oz` : '–';
 
-  const name = (d, i) => i === 0 ? 'วันนี้' : i === 1 ? 'เมื่อวาน' : d.toLocaleDateString('th-TH', { weekday: 'short' });
-  $('report-list').innerHTML = stats.map((s, i) => `
-    <div class="day">
-      <button class="day-head" data-k="${dayKey(s.d)}">
-        <div class="day-name"><b>${name(s.d, i)}</b><small>${s.d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}</small></div>
-        <div class="bar"><i style="width:${(s.total / max) * 100}%"></i></div>
-        <div class="day-total"><b>${fmtOz(s.total)}</b> oz<small>${s.list.length} มื้อ</small></div>
-      </button>
-      <div class="day-detail hidden">${s.list.length ? s.list.map((f) => `<span>${timeStr(new Date(f.fed_at))} · ${fmtOz(+f.amount_oz)} oz</span>`).join('') : '<span>ไม่มีบันทึก</span>'}</div>
-    </div>`).join('');
+  const chrono = stats.slice().reverse();               // เก่า → ใหม่ (ซ้าย → ขวา)
+  if (!chrono.some((s) => dayKey(s.d) === selDay)) selDay = dayKey(chrono[chrono.length - 1].d);
+  const showVal = range <= 14;
+  const H = 180, bottomLbl = 16, topLbl = showVal ? 16 : 0, barMax = H - bottomLbl - topLbl;
+  const label = (d) => range <= 7 ? d.toLocaleDateString('th-TH', { weekday: 'short' })
+    : (range <= 14 || d.getDate() % 5 === 0 || dayKey(d) === dayKey(new Date())) ? String(d.getDate()) : '';
+  const avgLine = avg ? `<div class="avg" style="bottom:${bottomLbl + barMax * avg / max}px"><span>เฉลี่ย ${fmtOz(avg)}</span></div>` : '';
+  $('chart').innerHTML = chrono.map((s) => `
+    <button class="col ${s.list.length ? '' : 'empty'} ${dayKey(s.d) === selDay ? 'sel' : ''}" data-k="${dayKey(s.d)}">
+      ${showVal ? `<span class="v">${s.total ? fmtOz(s.total) : ''}</span>` : ''}
+      <span class="b" style="height:${Math.max(3, barMax * s.total / max)}px"></span>
+      <span class="d">${label(s.d)}</span>
+    </button>`).join('') + avgLine;
+  const sel = chrono.find((s) => dayKey(s.d) === selDay);
+  const dname = dayKey(sel.d) === dayKey(new Date()) ? 'วันนี้ · ' : '';
+  $('day-detail').innerHTML = `<div class="detail-head"><b>${dname}${sel.d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+      <span><b style="color:var(--ink)">${fmtOz(sel.total)}</b> oz · ${sel.list.length} มื้อ</span></div>
+    ${sel.list.length ? sel.list.map((f) => feedRow(f)).join('') : '<div class="empty">ไม่มีบันทึก</div>'}`;
 }
-$('report-list').onclick = (e) => { const h = e.target.closest('.day-head'); if (h) h.nextElementSibling.classList.toggle('hidden'); };
+$('chart').onclick = (e) => { const c = e.target.closest('.col'); if (c) { selDay = c.dataset.k; renderReport(); } };
 $('ranges').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   range = +b.dataset.d; document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x === b)); renderReport();
 };
 
 // ===== Edit modal =====
-$('today-list').onclick = (e) => {
+$('day-detail').onclick = $('today-list').onclick = (e) => {
   const row = e.target.closest('.feed'); if (!row) return;
   const f = feedings.find((x) => String(x.id) === row.dataset.id); if (f) openEdit(f);
 };
@@ -510,6 +534,12 @@ $('nav').onclick = (e) => {
 };
 
 setAmount(amount);
+function tickClock() {
+  const n = new Date();
+  $('clock-hm').innerHTML = `${pad(n.getHours())}<span class="colon">:</span>${pad(n.getMinutes())}<span class="s">${pad(n.getSeconds())}</span>`;
+  if (n.getSeconds() === 0 || !$('today-label').textContent) $('today-label').textContent = n.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+tickClock(); setInterval(tickClock, 1000);
 setInterval(() => { if (started) renderAll(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadData(); flushQueue(); } });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
