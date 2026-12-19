@@ -130,6 +130,11 @@
   .clock .dt{font-size:13px;opacity:.75;font-weight:300;margin-top:6px}
 
   .stat.gap-card{background:linear-gradient(140deg,#fff,#FFF3DC)}
+  .row.tri{gap:8px}
+  .row.tri .stat{padding:12px 10px;min-width:0}
+  .row.tri .val{font-size:22px;white-space:nowrap}
+  .row.tri .val small{font-size:11px}
+  .row.tri .lbl,.row.tri .sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .feed .gap{font-size:11px;color:var(--muted);font-weight:300;margin-left:6px}
 
   /* report */
@@ -264,11 +269,11 @@
       <button data-d="14">14 วัน</button>
       <button data-d="30">30 วัน</button>
     </div>
-    <div class="row">
-      <div class="card stat pink"><div class="lbl">เฉลี่ยต่อวัน</div><div class="val" id="r-avg">0 <small>oz</small></div><div class="sub" id="r-avgml"></div></div>
-      <div class="card stat blue"><div class="lbl">มื้อต่อวัน (เฉลี่ย)</div><div class="val" id="r-feeds">0</div><div class="sub" id="r-per">–</div></div>
+    <div class="row tri">
+      <div class="card stat pink"><div class="lbl">🍼 เฉลี่ย/วัน</div><div class="val" id="r-avg">0 <small>oz</small></div><div class="sub" id="r-avgml"></div></div>
+      <div class="card stat blue"><div class="lbl">🔢 มื้อ/วัน</div><div class="val" id="r-feeds">0</div><div class="sub" id="r-per">–</div></div>
+      <div class="card stat gap-card"><div class="lbl">⏱ ห่างกัน</div><div class="val" id="r-gap">–</div><div class="sub" id="r-gap-sub"></div></div>
     </div>
-    <div class="card stat gap-card"><div class="lbl">⏱ แต่ละมื้อห่างกันเฉลี่ย</div><div class="val" id="r-gap">–</div><div class="sub" id="r-gap-sub"></div></div>
     <div class="card">
       <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะแท่งเพื่อดูรายมื้อ</span></div>
       <div class="chart" id="chart"></div>
@@ -512,16 +517,19 @@ function renderReport() {
   });
   const max = Math.max(1, ...stats.map((s) => s.total));
   // ค่าเฉลี่ยไม่นับวันนี้ (ยังไม่จบวัน) และนับเฉพาะวันที่มีบันทึก
-  const past = stats.slice(1).filter((s) => s.list.length);
+  let past = stats.slice(1).filter((s) => s.list.length);
+  const usingToday = !past.length && stats[0].list.length;
+  if (usingToday) past = [stats[0]];
   const avg = past.length ? past.reduce((s, x) => s + x.total, 0) / past.length : 0;
   const feedsAvg = past.length ? past.reduce((s, x) => s + x.list.length, 0) / past.length : 0;
   $('r-avg').innerHTML = `${fmtOz(avg)} <small>oz</small>`;
-  $('r-avgml').textContent = past.length ? `≈ ${Math.round(avg * OZ_ML)} มล. · จาก ${past.length} วัน` : 'ยังไม่มีข้อมูลวันก่อนหน้า';
-  $('r-feeds').textContent = feedsAvg ? feedsAvg.toFixed(1) : '0';
-  $('r-per').textContent = feedsAvg ? `มื้อละ ≈ ${fmtOz(avg / feedsAvg)} oz` : '–';
+  $('r-avgml').textContent = past.length ? (usingToday ? 'เฉพาะวันนี้' : `≈ ${Math.round(avg * OZ_ML)} มล.`) : 'ยังไม่มีข้อมูล';
+  $('r-feeds').textContent = feedsAvg ? (feedsAvg % 1 ? feedsAvg.toFixed(1) : feedsAvg) : '0';
+  $('r-per').textContent = feedsAvg ? `มื้อละ ${fmtOz(avg / feedsAvg)} oz` : '–';
   const gs = gapStats(stats.flatMap((s) => s.list));
-  $('r-gap').textContent = gs ? gapText(gs.avg) : '–';
-  $('r-gap-sub').textContent = gs ? `เร็วสุด ${gapText(gs.min)} · นานสุด ${gapText(gs.max)} · ${range} วันล่าสุด` : 'ต้องมีอย่างน้อย 2 มื้อ';
+  const hm = (ms) => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}:${pad(m % 60)}`; };
+  $('r-gap').innerHTML = gs ? `${hm(gs.avg)} <small>ชม.</small>` : '–';
+  $('r-gap-sub').textContent = gs ? `${hm(gs.min)}–${hm(gs.max)} ชม.` : 'ต้องมี 2 มื้อขึ้นไป';
 
   const chrono = stats.slice().reverse();               // เก่า → ใหม่ (ซ้าย → ขวา)
   if (!chrono.some((s) => dayKey(s.d) === selDay)) selDay = dayKey(chrono[chrono.length - 1].d);
