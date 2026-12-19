@@ -1,0 +1,55 @@
+// MilkRecorder: ส่ง Web Push เตือนมื้อนม
+// Supabase (pg_cron) เรียก endpoint นี้ทุก 1 นาที พร้อม header x-cron-secret
+// ตัวเลือกว่าใครต้องได้แจ้งเตือนอยู่ในฟังก์ชัน push_due() ของ Supabase (ดู supabase-push.sql)
+const webpush = require('web-push');
+
+const SUPABASE_URL = 'https://fmbympgecspgqtnazrbm.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtYnltcGdlY3NwZ3F0bmF6cmJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTA3NDkwOTksImV4cCI6MjA2NjMyNTA5OX0.rqOrNDNRTF7WnDS6utTTKfFoNZKPiMZV_ttqYzYCaJs';
+const VAPID_PUBLIC = 'BOHPc_7UxrG2almnQ1hCecYR0BQIeI1onMO7ugSoTtJdjLnVpdQwdWgGHRknMqhV7NCofOUby3ygruFXg1xs7uQ';
+
+const rpc = async (fn, body) => {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`);
+  return r.json();
+};
+
+const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
+const hrs = (min) => { const h = min / 60; return (h % 1 ? h.toFixed(1) : h) + ' ชม.'; };
+
+function message(it) {
+  if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว แม้ปิดแอป', tag: 'milk-test' };
+  const last = `มื้อล่าสุด ${hm(it.last)} น. · ${Number(it.amount)} oz`;
+  if (it.kind === 'pre') return { title: `อีก ${it.lead} นาทีถึงเวลากินนม`, body: `มื้อถัดไป ${hm(it.due)} น. (${last})`, tag: 'milk-reminder' };
+  return { title: 'ถึงเวลากินนมแล้ว 🍼', body: `ไม่ได้กินมาครบ ${hrs(it.every)} แล้ว (${last})`, tag: 'milk-reminder' };
+}
+
+module.exports = async (req, res) => {
+  const secret = req.headers['x-cron-secret'];
+  if (!secret) return res.status(401).json({ error: 'missing secret' });
+  try {
+    const data = await rpc('push_due', { p_secret: secret });
+    if (!data || !data.vapid_private) return res.status(401).json({ error: 'bad secret' });
+    webpush.setVapidDetails('https://milkrecorder.vercel.app', VAPID_PUBLIC, data.vapid_private);
+    const gone = [];
+    let sent = 0;
+    await Promise.all((data.items || []).map(async (it) => {
+      try {
+        await webpush.sendNotification({ endpoint: it.endpoint, keys: { p256dh: it.p256dh, auth: it.auth } },
+          JSON.stringify(message(it)), { TTL: 1800, urgency: 'high' });
+        sent++;
+      } catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) gone.push(it.endpoint);
+        else console.error('push failed', e.statusCode, e.body || e.message);
+      }
+    }));
+    if (gone.length) await rpc('push_gone', { p_secret: secret, p_endpoints: gone });
+    res.status(200).json({ sent, gone: gone.length });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: String(e.message || e) });
+  }
+};
