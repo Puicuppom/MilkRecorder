@@ -87,7 +87,11 @@
   .save-btn:disabled{opacity:.6}
   .save-bar{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));padding:10px 16px 8px;z-index:9;
     background:linear-gradient(180deg,rgba(234,230,255,0),rgba(234,230,255,.95) 40%)}
-  .save-bar .save-btn{max-width:448px;margin:0 auto}
+  .save-inner{max-width:448px;margin:0 auto;display:flex;gap:10px}
+  .save-inner .save-btn{flex:1}
+  .time-btn{width:84px;flex:none;border-radius:22px;background:#fff;border:2px solid #E3DDF5;color:#6A63A8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;box-shadow:var(--shadow)}
+  .time-btn svg{width:24px;height:24px;stroke:currentColor}
+  .time-btn:active{transform:scale(.96)}
   body.rec{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
 
   /* list */
@@ -232,21 +236,19 @@
         <button class="step-btn plus" id="plus" aria-label="เพิ่ม 0.5 ออนซ์">+</button>
       </div>
 
-      <div class="time-row">
-        <span class="lbl">เวลาให้นม</span>
-        <div class="seg">
-          <button id="t-now" class="on">ตอนนี้</button>
-          <button id="t-custom">กำหนดเอง</button>
-        </div>
-      </div>
-      <input type="datetime-local" id="custom-time" class="mt8 hidden">
-      <div class="type-row" id="type-row">
+      <div class="type-row" id="type-row" style="margin-top:16px;padding-top:14px;border-top:1px dashed #E6E2F2">
         <button class="type-btn" data-t="นมผง"><span class="e">🍼</span>นมผง</button>
         <button class="type-btn" data-t="นมแม่"><span class="e">🤱</span>นมแม่</button>
       </div>
     </div>
 
-    <div class="save-bar" id="save-bar"><button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button></div>
+    <div class="save-bar" id="save-bar"><div class="save-inner">
+      <button class="save-btn" id="save-btn">🍼 บันทึกการกินนม</button>
+      <button class="time-btn" id="time-btn" aria-label="บันทึกแบบกำหนดเวลาเอง">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>
+        <span>กำหนดเวลา</span>
+      </button>
+    </div></div>
 
     <div class="sec-title"><h2>มื้อวันนี้</h2><span>แตะเพื่อแก้ไข · ปัดซ้ายเพื่อลบ</span></div>
     <div class="split" id="today-split" style="margin:-4px 4px 8px"></div>
@@ -304,7 +306,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let feedings = [];          // [{id, fed_at, amount_oz, note, _pending?}]
 let amount = parseFloat(localStorage.getItem('mr_amount')) || 2;
-let useNow = true;
 let range = 7;
 let started = false;
 let selDay = null;
@@ -376,13 +377,7 @@ async function flushQueue() {
 }
 window.addEventListener('online', flushQueue);
 
-async function saveFeeding() {
-  let when = new Date();
-  if (!useNow) {
-    const v = $('custom-time').value;
-    if (!v) { toast('กรุณาเลือกเวลา'); return; }
-    when = new Date(v);
-  }
+async function saveFeeding(when = new Date()) {
   const row = { fed_at: when.toISOString(), amount_oz: amount, note: milkType };
   const btn = $('save-btn'); btn.disabled = true;
   const { data, error } = await db.from(TABLE).insert(row).select('id, fed_at, amount_oz, note').single();
@@ -399,7 +394,6 @@ async function saveFeeding() {
     if (navigator.vibrate) navigator.vibrate(30);
   }
   sortFeedings(); renderAll();
-  setUseNow(true);
   $('today-total').classList.remove('pop'); void $('today-total').offsetWidth; $('today-total').classList.add('pop');
 }
 
@@ -438,16 +432,24 @@ function holdRepeat(el, fn) {   // กดค้างเพื่อเพิ่
 holdRepeat($('minus'), () => setAmount(amount - STEP));
 holdRepeat($('plus'), () => setAmount(amount + STEP));
 
-function setUseNow(v) {
-  useNow = v;
-  $('t-now').classList.toggle('on', v); $('t-custom').classList.toggle('on', !v);
-  $('custom-time').classList.toggle('hidden', v);
-  if (!v && !$('custom-time').value) $('custom-time').value = toLocalInput(new Date());
-  if (v) $('custom-time').value = '';
-}
-$('t-now').onclick = () => setUseNow(true);
-$('t-custom').onclick = () => setUseNow(false);
-$('save-btn').onclick = saveFeeding;
+$('save-btn').onclick = () => saveFeeding();
+$('time-btn').onclick = () => {
+  $('modal-root').innerHTML = `<div class="modal-bg"><div class="modal">
+    <h3>บันทึกแบบกำหนดเวลา</h3>
+    <div style="font-size:14px;color:var(--muted);margin-bottom:8px">${fmtOz(amount)} ออนซ์ · ${typeIcon(milkType)} ${milkType}</div>
+    <input type="datetime-local" id="c-time" value="${toLocalInput(new Date())}">
+    <div class="chips" id="c-quick" style="justify-content:flex-start">
+      ${[15, 30, 60, 90].map((m) => `<button class="chip" data-m="${m}">−${m < 60 ? m + ' นาที' : (m / 60) + ' ชม.'}</button>`).join('')}
+    </div>
+    <div class="btn-row"><button class="btn" id="c-cancel">ยกเลิก</button><button class="btn primary" id="c-save">บันทึก</button></div>
+  </div></div>`;
+  $('c-quick').onclick = (e) => { const c = e.target.closest('.chip'); if (!c) return;
+    $('c-time').value = toLocalInput(new Date(Date.now() - c.dataset.m * 60000));
+    $('c-quick').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); };
+  $('c-cancel').onclick = closeModal;
+  document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
+  $('c-save').onclick = () => { const v = $('c-time').value; if (!v) return toast('กรุณาเลือกเวลา'); closeModal(); saveFeeding(new Date(v)); };
+};
 
 // ===== Render =====
 function agoText(d) {
