@@ -129,6 +129,27 @@
   @keyframes blink{50%{opacity:.25}}
   .clock .dt{font-size:13px;opacity:.75;font-weight:300;margin-top:6px}
 
+  /* reminder */
+  #remind-dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid #fff;display:none}
+  #remind-dot.on{display:block}
+  .clock .next{margin-top:10px;display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);padding:6px 14px;border-radius:999px;font-size:14px}
+  .clock .next b{font-weight:500}
+  .clock.soon{background:linear-gradient(135deg,#E25B84,#9B6BD9);animation:glow 1.6s ease-in-out infinite}
+  .clock.late{background:linear-gradient(135deg,#D9365E,#B0306A)}
+  @keyframes glow{50%{box-shadow:0 0 0 6px rgba(255,122,154,.25),var(--shadow)}}
+  .set-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #F0EDF7;gap:10px}
+  .set-row:last-of-type{border-bottom:0}
+  .set-row .l{font-size:15px}
+  .set-row .l small{display:block;color:var(--muted);font-size:12px;font-weight:300}
+  .mini-step{display:flex;align-items:center;gap:10px}
+  .mini-step button{width:40px;height:40px;border-radius:12px;background:#F2F0FA;font-size:22px}
+  .mini-step b{min-width:64px;text-align:center;font-weight:600;font-size:18px}
+  .switch{width:54px;height:32px;border-radius:999px;background:#DDD8EE;position:relative;transition:background .15s;flex:none}
+  .switch::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.15);transition:left .15s}
+  .switch.on{background:var(--ok)}
+  .switch.on::after{left:25px}
+  .hint{font-size:12px;color:var(--muted);font-weight:300;margin-top:10px;line-height:1.5}
+
   /* report */
   .chart{display:flex;align-items:flex-end;gap:4px;height:180px;position:relative}
   .chart .avg{position:absolute;left:0;right:0;border-top:1.5px dashed #FF9DB3;pointer-events:none}
@@ -197,6 +218,7 @@
     <img src="icon-192.png" alt="">
     <div><h1>MilkRecorder</h1><small>บันทึกการกินนมของลูก</small></div>
     <div class="sp"></div>
+    <button class="icon-btn" id="remind-btn" title="ตั้งเตือน" style="margin-right:8px;position:relative"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i id="remind-dot"></i></button>
     <button class="icon-btn" id="logout-btn" title="ออกจากระบบ">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
     </button>
@@ -207,6 +229,7 @@
     <div class="card clock">
       <div class="hm" id="clock-hm">--:--</div>
       <div class="dt" id="today-label"></div>
+      <div class="next hidden" id="next-feed"></div>
     </div>
     <div class="row">
       <div class="card stat pink">
@@ -478,6 +501,7 @@ function renderAll() {
     $('last-ago').textContent = agoText(d);
     $('last-info').textContent = `${timeStr(d)} น. · ${fmtOz(+last.amount_oz)} oz`;
   } else { $('last-ago').textContent = '–'; $('last-info').textContent = 'ยังไม่มีบันทึก'; }
+  if (typeof checkReminder === 'function') checkReminder();
   $('today-list').innerHTML = today.length ? today.map((f) => feedRow(f)).join('') : '<div class="empty">วันนี้ยังไม่มีบันทึก 🍼</div>';
   renderReport();
 }
@@ -627,6 +651,82 @@ $('nav').onclick = (e) => {
 setAmount(amount);
 setType(milkType);
 $('type-row').onclick = (e) => { const b = e.target.closest('.type-btn'); if (b) setType(b.dataset.t); };
+// ===== Reminder =====
+const RKEY = 'mr_remind';
+let remind = (() => { try { return { on: false, every: 2, lead: 10, ...JSON.parse(localStorage.getItem(RKEY) || '{}') }; } catch { return { on: false, every: 2, lead: 10 }; } })();
+const saveRemind = () => { localStorage.setItem(RKEY, JSON.stringify(remind)); $('remind-dot').classList.toggle('on', remind.on); checkReminder(); };
+const hrsText = (h) => (h % 1 ? h.toFixed(1) : h) + ' ชม.';
+function lastFeed() { const now = new Date(); return feedings.find((f) => new Date(f.fed_at) <= now && !String(f.id).startsWith('x-')) || null; }
+function durText(ms) { const m = Math.round(Math.abs(ms) / 60000), hh = Math.floor(m / 60); return hh ? `${hh} ชม. ${m % 60} น.` : `${m} นาที`; }
+function beep() {
+  try { const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35, 0.7].forEach((t) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.25);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3); });
+  } catch {}
+}
+async function notify(title, body) {
+  beep(); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  toast(`🔔 ${title}`, null, null, 8000);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { const reg = await navigator.serviceWorker?.getRegistration(); const opt = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-reminder', renotify: true, vibrate: [300, 150, 300] };
+      if (reg) reg.showNotification(title, opt); else new Notification(title, opt); } catch {}
+  }
+}
+function checkReminder() {
+  const box = $('next-feed'), clock = document.querySelector('.clock');
+  const last = lastFeed();
+  clock.classList.remove('soon', 'late');
+  if (!remind.on || !last) { box.classList.add('hidden'); return; }
+  const due = new Date(new Date(last.fed_at).getTime() + remind.every * 3600000);
+  const left = due - Date.now(), leadMs = remind.lead * 60000;
+  box.classList.remove('hidden');
+  if (left <= 0) { clock.classList.add('late'); box.innerHTML = `⏰ <b>ถึงเวลากินนมแล้ว</b> · เลยมา ${durText(left)}`; }
+  else if (left <= leadMs) { clock.classList.add('soon'); box.innerHTML = `🔔 <b>อีก ${durText(left)}</b> ถึงมื้อถัดไป (${timeStr(due)} น.)`; }
+  else box.innerHTML = `🍼 มื้อถัดไป <b>${timeStr(due)} น.</b> · อีก ${durText(left)}`;
+  // แจ้งเตือนครั้งเดียวต่อมื้อ: ล่วงหน้า และตอนถึงเวลา
+  const key = String(last.id) + '|' + remind.every + '|' + remind.lead;
+  const sent = JSON.parse(localStorage.getItem('mr_notified') || '{}');
+  if (left <= leadMs && left > 0 && sent.pre !== key) { sent.pre = key; localStorage.setItem('mr_notified', JSON.stringify(sent));
+    notify(`อีก ${remind.lead} นาทีถึงเวลากินนม`, `มื้อถัดไป ${timeStr(due)} น. (มื้อล่าสุด ${timeStr(new Date(last.fed_at))} น. · ${fmtOz(+last.amount_oz)} oz)`); }
+  if (left <= 0 && left > -30 * 60000 && sent.due !== key) { sent.due = key; localStorage.setItem('mr_notified', JSON.stringify(sent));
+    notify('ถึงเวลากินนมแล้ว 🍼', `ครบ ${hrsText(remind.every)} จากมื้อล่าสุด ${timeStr(new Date(last.fed_at))} น.`); }
+}
+$('remind-btn').onclick = () => {
+  const r = { ...remind };
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  $('modal-root').innerHTML = `<div class="modal-bg"><div class="modal">
+    <h3>🔔 ตั้งเตือนมื้อนม</h3>
+    <div class="set-row"><div class="l">เปิดการเตือน</div><button class="switch ${r.on ? 'on' : ''}" id="r-on"></button></div>
+    <div class="set-row"><div class="l">กินทุก<small>นับจากมื้อล่าสุด</small></div>
+      <div class="mini-step"><button id="r-e-">−</button><b id="r-e">${hrsText(r.every)}</b><button id="r-e+">+</button></div></div>
+    <div class="set-row"><div class="l">เตือนล่วงหน้า</div>
+      <div class="mini-step"><button id="r-l-">−</button><b id="r-l">${r.lead} นาที</b><button id="r-l+">+</button></div></div>
+    <div class="hint" id="r-hint"></div>
+    <div class="btn-row"><button class="btn" id="r-test">ทดสอบเสียง</button><button class="btn primary" id="r-save">บันทึก</button></div>
+  </div></div>`;
+  const hint = () => {
+    const p = 'Notification' in window ? Notification.permission : 'unsupported';
+    $('r-hint').innerHTML = (p === 'granted' ? '✅ อนุญาตการแจ้งเตือนแล้ว' : p === 'denied' ? '⚠️ การแจ้งเตือนถูกปิด เปิดได้ที่การตั้งค่าเบราว์เซอร์/แอป' : p === 'unsupported' ? '⚠️ เครื่องนี้ไม่รองรับการแจ้งเตือน (iPhone ต้อง "เพิ่มไปยังหน้าจอโฮม" ก่อน)' : 'กดบันทึกแล้วเครื่องจะถามสิทธิ์แจ้งเตือน ให้กด "อนุญาต"')
+      + '<br>เตือนได้ขณะที่แอปเปิดอยู่หรือพักไว้ไม่นาน ถ้าปิดแอปไปนาน มือถืออาจหยุดแอปจนเตือนไม่ขึ้น';
+  };
+  hint();
+  $('r-on').onclick = (e) => { r.on = !r.on; e.currentTarget.classList.toggle('on', r.on); };
+  const se = (d) => { r.every = Math.min(8, Math.max(0.5, r.every + d)); $('r-e').textContent = hrsText(r.every); };
+  const sl = (d) => { r.lead = Math.min(60, Math.max(0, r.lead + d)); $('r-l').textContent = r.lead ? r.lead + ' นาที' : 'ไม่เตือน'; };
+  $('r-e-').onclick = () => se(-0.5); $('r-e+').onclick = () => se(0.5);
+  $('r-l-').onclick = () => sl(-5); $('r-l+').onclick = () => sl(5);
+  $('r-test').onclick = () => notify('ทดสอบการเตือน', 'เสียงและการแจ้งเตือนทำงานปกติ 🍼');
+  document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
+  $('r-save').onclick = async () => {
+    if (r.on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+    remind = r; closeModal(); saveRemind();
+    toast(r.on ? `เปิดเตือนแล้ว: ทุก ${hrsText(r.every)}${r.lead ? ' · ล่วงหน้า ' + r.lead + ' นาที' : ''}` : 'ปิดการเตือนแล้ว');
+  };
+};
+$('remind-dot').classList.toggle('on', remind.on);
+setInterval(() => { if (started) checkReminder(); }, 15000);
+
 function tickClock() {
   const n = new Date();
   $('clock-hm').innerHTML = `${pad(n.getHours())}<span class="colon">:</span>${pad(n.getMinutes())}<span class="s">${pad(n.getSeconds())}</span>`;
