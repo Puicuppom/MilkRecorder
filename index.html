@@ -75,7 +75,7 @@
   .seg{display:flex;background:#F2F0FA;border-radius:14px;padding:3px;margin-left:auto}
   .seg button{padding:6px 12px;border-radius:11px;font-size:13px;color:var(--muted)}
   .seg button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.06)}
-  input[type=datetime-local],input[type=text],input[type=email],input[type=password]{
+  input[type=datetime-local],input[type=time],input[type=text],input[type=email],input[type=password]{
     width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid #ECE8F6;background:#fff;font-size:16px;outline:none}
   input:focus{border-color:var(--blue)}
   .mt8{margin-top:8px}.mt12{margin-top:12px}
@@ -467,18 +467,25 @@ $('time-btn').onclick = () => {
   $('modal-root').innerHTML = `<div class="modal-bg"><div class="modal">
     <h3>บันทึกแบบกำหนดเวลา</h3>
     <div style="font-size:14px;color:var(--muted);margin-bottom:8px">${fmtOz(amount)} ออนซ์ · ${typeIcon(milkType)} ${milkType}</div>
-    <input type="datetime-local" id="c-time" value="${toLocalInput(new Date())}">
+    <input type="time" id="c-time" value="${timeStr(new Date())}" style="font-size:28px;text-align:center;font-weight:600">
+    <div id="c-day" style="font-size:13px;color:var(--muted);margin-top:6px;text-align:center"></div>
     <div class="chips" id="c-quick" style="justify-content:flex-start">
       ${[15, 30, 60, 90].map((m) => `<button class="chip" data-m="${m}">−${m < 60 ? m + ' นาที' : (m / 60) + ' ชม.'}</button>`).join('')}
     </div>
     <div class="btn-row"><button class="btn" id="c-cancel">ยกเลิก</button><button class="btn primary" id="c-save">บันทึก</button></div>
   </div></div>`;
+  // เลือกแค่เวลา: เป็นของวันนี้ ถ้าเวลาที่เลือกยังไม่ถึง (เช่น ตอนตีหนึ่งเลือก 23:30) ถือว่าเป็นของเมื่อวาน
+  const pick = () => { const v = $('c-time').value; if (!v) return null;
+    const [h, m] = v.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0);
+    if (d - Date.now() > 60000) d.setDate(d.getDate() - 1); return d; };
+  const showDay = () => { const d = pick(); $('c-day').textContent = !d ? '' : dayKey(d) === dayKey(new Date()) ? 'วันนี้' : 'เมื่อวาน (' + d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ')'; };
+  $('c-time').oninput = showDay; showDay();
   $('c-quick').onclick = (e) => { const c = e.target.closest('.chip'); if (!c) return;
-    $('c-time').value = toLocalInput(new Date(Date.now() - c.dataset.m * 60000));
+    $('c-time').value = timeStr(new Date(Date.now() - c.dataset.m * 60000)); showDay();
     $('c-quick').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); };
   $('c-cancel').onclick = closeModal;
   document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
-  $('c-save').onclick = () => { const v = $('c-time').value; if (!v) return toast('กรุณาเลือกเวลา'); closeModal(); saveFeeding(new Date(v)); };
+  $('c-save').onclick = () => { const d = pick(); if (!d) return toast('กรุณาเลือกเวลา'); closeModal(); saveFeeding(d); };
 };
 
 // ===== Render =====
