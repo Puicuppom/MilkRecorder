@@ -21,7 +21,7 @@ const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/
 
 function message(it) {
   if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว', tag: 'milk-test' };
-  const body = `มื้อล่าสุด ${hm(it.last)} น.  ·  มื้อถัดไป ${hm(it.due)} น.`;
+  const body = `มื้อถัดไป ${hm(it.due)} น. (มื้อล่าสุด ${hm(it.last)} น.)`;
   if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
   return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
 }
