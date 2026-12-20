@@ -178,6 +178,22 @@
   .detail-head b{font-weight:500;font-size:16px}
   .detail-head span{font-size:14px;color:var(--muted);white-space:nowrap}
 
+  /* calendar */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+  .cal-head h2{font-size:17px;font-weight:600}
+  .cal-head button{width:40px;height:40px;border-radius:12px;background:#F2F0FA;font-size:20px;color:var(--ink)}
+  .cal-head button:disabled{opacity:.3}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .cal-grid .wd{font-size:11px;color:var(--muted);text-align:center;padding-bottom:4px}
+  .cal-grid .day{aspect-ratio:1/1.1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#F7F5FC;padding:0;min-width:0;border:2px solid transparent}
+  .cal-grid .day .n{font-size:12px;color:var(--muted);line-height:1}
+  .cal-grid .day .o{font-size:13px;font-weight:600;color:var(--ink);line-height:1.1}
+  .cal-grid .day.has .n{color:var(--ink)}
+  .cal-grid .day.today .n{color:var(--pink);font-weight:700}
+  .cal-grid .day.sel{border-color:var(--ink)}
+  .cal-grid .day.future{opacity:.35}
+  .cal-legend{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:11px;color:var(--muted);margin-top:10px}
+  .cal-legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
   .ranges{display:flex;gap:8px;margin-bottom:14px}
   .ranges button{flex:1;padding:10px;border-radius:14px;background:var(--card);font-size:14px;box-shadow:var(--shadow)}
   .ranges button.on{background:var(--ink);color:#fff}
@@ -295,7 +311,7 @@
     <div class="ranges" id="ranges">
       <button data-d="7" class="on">7 วัน</button>
       <button data-d="14">14 วัน</button>
-      <button data-d="30">30 วัน</button>
+      <button data-d="cal">📅 ปฏิทิน</button>
     </div>
     <div class="row tri">
       <div class="card stat pink"><div class="lbl">🍼 เฉลี่ย/วัน</div><div class="val" id="r-avg">0 <small>oz</small></div><div class="sub" id="r-avgml"></div></div>
@@ -303,8 +319,11 @@
       <div class="card stat gap-card"><div class="lbl">⏱ ห่างกัน</div><div class="val" id="r-gap">–</div><div class="sub" id="r-gap-sub"></div></div>
     </div>
     <div class="card">
-      <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะหรือลากนิ้วบนกราฟ</span></div>
-      <div class="chart" id="chart"></div>
+      <div id="chart-wrap">
+        <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะหรือลากนิ้วบนกราฟ</span></div>
+        <div class="chart" id="chart"></div>
+      </div>
+      <div id="cal" class="hidden"></div>
     </div>
     <div class="card" id="day-detail"></div>
   </section>
@@ -342,7 +361,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let feedings = [];          // [{id, fed_at, amount_oz, note, _pending?}]
 let amount = parseFloat(localStorage.getItem('mr_amount')) || 2;
-let range = 7;
+let range = 7;                // 7 | 14 | 'cal'
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+let loadedSince = null;       // ข้อมูลใน feedings ครอบคลุมตั้งแต่วันนี้
 let started = false;
 let selDay = null;
 let milkType = localStorage.getItem('mr_type2') || 'นมผง';
@@ -398,6 +419,7 @@ async function loadData() {
     .gte('fed_at', since.toISOString()).order('fed_at', { ascending: false }).limit(2000);
   if (error) { toast('โหลดข้อมูลไม่ได้: ' + error.message); return; }
   feedings = [...getQueue().map((q) => ({ ...q, _pending: true })), ...data];
+  loadedSince = since;
   sortFeedings(); renderAll();
 }
 const sortFeedings = () => feedings.sort((a, b) => new Date(b.fed_at) - new Date(a.fed_at));
@@ -542,9 +564,60 @@ function renderAll() {
   renderReport();
 }
 
+// ===== ปฏิทินรายเดือน =====
+const monthLoading = {};
+async function ensureMonth(m) {
+  if (!loadedSince || m >= loadedSince) return;
+  const key = dayKey(m); if (monthLoading[key]) return; monthLoading[key] = true;
+  const { data, error } = await db.from(TABLE).select('id, fed_at, amount_oz, note')
+    .gte('fed_at', m.toISOString()).lt('fed_at', loadedSince.toISOString()).order('fed_at', { ascending: false }).limit(3000);
+  monthLoading[key] = false;
+  if (error) { toast('โหลดข้อมูลไม่ได้: ' + error.message); return; }
+  const have = new Set(feedings.map((f) => f.id));
+  feedings.push(...data.filter((f) => !have.has(f.id)));
+  loadedSince = m; sortFeedings(); renderReport();
+}
+function calColor(t, max) {
+  if (!t) return '';
+  const a = 0.18 + 0.72 * Math.min(1, t / max);
+  return `background:rgba(255,122,154,${a.toFixed(2)})`;
+}
+function renderCal(stats, max) {
+  const by = Object.fromEntries(stats.map((s) => [dayKey(s.d), s]));
+  const y = calMonth.getFullYear(), mo = calMonth.getMonth();
+  const nDays = new Date(y, mo + 1, 0).getDate(), first = new Date(y, mo, 1).getDay();
+  const tKey = dayKey(new Date()), now = new Date();
+  const isThisMonth = y === now.getFullYear() && mo === now.getMonth();
+  let cells = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((w) => `<div class="wd">${w}</div>`).join('');
+  cells += '<div></div>'.repeat(first);
+  for (let i = 1; i <= nDays; i++) {
+    const d = new Date(y, mo, i, 12), k = dayKey(d), s = by[k];
+    const future = d > now && k !== tKey;
+    cells += `<button class="day ${s && s.total ? 'has' : ''} ${k === tKey ? 'today' : ''} ${k === selDay ? 'sel' : ''} ${future ? 'future' : ''}" data-k="${k}" ${future ? 'disabled' : ''} style="${calColor(s && s.total, max)}">
+      <span class="n">${i}</span>${s && s.total ? `<span class="o">${fmtOz(s.total)}</span>` : ''}</button>`;
+  }
+  $('cal').innerHTML = `<div class="cal-head"><button id="cal-prev" aria-label="เดือนก่อน">‹</button>
+      <h2>${calMonth.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h2>
+      <button id="cal-next" aria-label="เดือนถัดไป" ${isThisMonth ? 'disabled' : ''}>›</button></div>
+    <div class="cal-grid">${cells}</div>
+    <div class="cal-legend">ตัวเลขในช่อง = ออนซ์ · น้อย <i style="${calColor(1, 4)}"></i><i style="${calColor(2.5, 4)}"></i><i style="${calColor(4, 4)}"></i> มาก</div>`;
+}
+$('cal').onclick = (e) => {
+  if (e.target.closest('#cal-prev')) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); selDay = null; renderReport(); return; }
+  if (e.target.closest('#cal-next')) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); selDay = null; renderReport(); return; }
+  const c = e.target.closest('.day'); if (c && !c.disabled) { selDay = c.dataset.k; renderReport(); }
+};
+
 function renderReport() {
+  const isCal = range === 'cal';
   const days = [];
-  for (let i = 0; i < range; i++) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); days.push(d); }
+  if (isCal) {
+    ensureMonth(calMonth);
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const last = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0, 12);
+    for (let d = new Date(Math.min(last, today)); d >= calMonth; d.setDate(d.getDate() - 1)) days.push(new Date(d));
+    if (!days.length) days.push(new Date(calMonth.getFullYear(), calMonth.getMonth(), 1, 12));
+  } else for (let i = 0; i < range; i++) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); days.push(d); }
   const byDay = {};
   feedings.forEach((f) => { const k = dayKey(new Date(f.fed_at)); (byDay[k] ||= []).push(f); });
   const stats = days.map((d) => {
@@ -553,9 +626,11 @@ function renderReport() {
   });
   const max = Math.max(1, ...stats.map((s) => s.total));
   // ค่าเฉลี่ยไม่นับวันนี้ (ยังไม่จบวัน) และนับเฉพาะวันที่มีบันทึก
-  let past = stats.slice(1).filter((s) => s.list.length);
-  const usingToday = !past.length && stats[0].list.length;
-  if (usingToday) past = [stats[0]];
+  const tKey = dayKey(new Date());
+  let past = stats.filter((s) => s.list.length && dayKey(s.d) !== tKey);
+  const todayStat = stats.find((s) => dayKey(s.d) === tKey);
+  const usingToday = !past.length && todayStat && todayStat.list.length;
+  if (usingToday) past = [todayStat];
   const avg = past.length ? past.reduce((s, x) => s + x.total, 0) / past.length : 0;
   const feedsAvg = past.length ? past.reduce((s, x) => s + x.list.length, 0) / past.length : 0;
   $('r-avg').innerHTML = `${fmtOz(avg)} <small>oz</small>`;
@@ -569,6 +644,9 @@ function renderReport() {
 
   const chrono = stats.slice().reverse();               // เก่า → ใหม่ (ซ้าย → ขวา)
   if (!chrono.some((s) => dayKey(s.d) === selDay)) selDay = dayKey(chrono[chrono.length - 1].d);
+  $('chart-wrap').classList.toggle('hidden', isCal);
+  $('cal').classList.toggle('hidden', !isCal);
+  if (isCal) renderCal(stats, max); else {
   const showVal = range <= 14;
   const H = 180, bottomLbl = 16, topLbl = showVal ? 16 : 0, barMax = H - bottomLbl - topLbl;
   const dense = range > 14;
@@ -594,6 +672,7 @@ function renderReport() {
       <span class="b" style="height:${Math.max(3, barMax * s.total / max)}px"></span>
       <span class="d">${label(s.d, i)}</span>
     </button>`).join('') + avgLine + tip;
+  }
   const sel = chrono.find((s) => dayKey(s.d) === selDay);
   const dname = dayKey(sel.d) === dayKey(new Date()) ? 'วันนี้ · ' : '';
   $('day-detail').innerHTML = `<div class="detail-head"><b>${dname}${sel.d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
@@ -615,7 +694,7 @@ $('chart').addEventListener('pointermove', (e) => { if (scrubbing) scrubAt(e.cli
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => $('chart').addEventListener(t, () => (scrubbing = false)));
 $('ranges').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  range = +b.dataset.d; document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x === b)); renderReport();
+  range = b.dataset.d === 'cal' ? 'cal' : +b.dataset.d; document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x === b)); renderReport();
 };
 
 // ===== Edit modal =====
