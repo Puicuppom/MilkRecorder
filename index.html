@@ -168,6 +168,12 @@
   .col.sel .b{opacity:1;box-shadow:0 4px 10px rgba(122,156,250,.35)}
   .col .d{font-size:10px;color:var(--muted);white-space:nowrap;height:13px;line-height:13px}
   .col.sel .d{color:var(--ink);font-weight:500}
+  .chart{touch-action:pan-y}
+  .col{position:relative;border-radius:8px}
+  .chart.dense .col.sel{background:rgba(122,156,250,.12)}
+  .chart.dense .col.sel .d{color:var(--pink);font-weight:600;overflow:visible}
+  .tip{position:absolute;z-index:2;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:12px;white-space:nowrap;padding:4px 9px;border-radius:10px;pointer-events:none;box-shadow:var(--shadow)}
+  .tip::after{content:'';position:absolute;left:var(--ax,50%);bottom:-4px;width:8px;height:8px;background:var(--ink);transform:translateX(-50%) rotate(45deg)}
   .detail-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
   .detail-head b{font-weight:500;font-size:16px}
   .detail-head span{font-size:14px;color:var(--muted);white-space:nowrap}
@@ -297,7 +303,7 @@
       <div class="card stat gap-card"><div class="lbl">⏱ ห่างกัน</div><div class="val" id="r-gap">–</div><div class="sub" id="r-gap-sub"></div></div>
     </div>
     <div class="card">
-      <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะแท่งเพื่อดูรายมื้อ</span></div>
+      <div class="sec-title" style="margin:0 2px 18px"><h2>ออนซ์ต่อวัน</h2><span>แตะหรือลากนิ้วบนกราฟ</span></div>
       <div class="chart" id="chart"></div>
     </div>
     <div class="card" id="day-detail"></div>
@@ -565,15 +571,29 @@ function renderReport() {
   if (!chrono.some((s) => dayKey(s.d) === selDay)) selDay = dayKey(chrono[chrono.length - 1].d);
   const showVal = range <= 14;
   const H = 180, bottomLbl = 16, topLbl = showVal ? 16 : 0, barMax = H - bottomLbl - topLbl;
-  const label = (d) => range <= 7 ? d.toLocaleDateString('th-TH', { weekday: 'short' })
-    : (range <= 14 || d.getDate() % 5 === 0 || dayKey(d) === dayKey(new Date())) ? String(d.getDate()) : '';
+  const dense = range > 14;
+  const selIdx = chrono.findIndex((s) => dayKey(s.d) === selDay);
+  const label = (d, i) => range <= 7 ? d.toLocaleDateString('th-TH', { weekday: 'short' })
+    : !dense ? String(d.getDate())
+    : i === selIdx ? String(d.getDate())
+    : Math.abs(i - selIdx) <= 2 ? ''                       // เว้นที่ให้วันที่ที่เลือก ไม่ให้ตัวเลขทับกัน
+    : (d.getDate() % 5 === 0 || i === chrono.length - 1) ? String(d.getDate()) : '';
   const avgLine = avg ? `<div class="avg" style="bottom:${bottomLbl + barMax * avg / max}px"><span>เฉลี่ย ${fmtOz(avg)}</span></div>` : '';
-  $('chart').innerHTML = chrono.map((s) => `
-    <button class="col ${s.list.length ? '' : 'empty'} ${dayKey(s.d) === selDay ? 'sel' : ''}" data-k="${dayKey(s.d)}">
+  // 30 วัน: ป้ายลอยเหนือแท่งที่เลือก บอกวันที่และยอด
+  let tip = '';
+  if (dense && selIdx >= 0) {
+    const s0 = chrono[selIdx], pct = (selIdx + 0.5) / chrono.length * 100;
+    const shift = pct < 18 ? 'translateX(-15%)' : pct > 82 ? 'translateX(-85%)' : 'translateX(-50%)';
+    const ax = pct < 18 ? '15%' : pct > 82 ? '85%' : '50%';
+    tip = `<div class="tip" style="left:${pct}%;bottom:${Math.min(H - 22, bottomLbl + 3 + Math.max(3, barMax * s0.total / max) + 8)}px;transform:${shift};--ax:${ax}">${s0.d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })} · <b>${fmtOz(s0.total)}</b> oz</div>`;
+  }
+  $('chart').classList.toggle('dense', dense);
+  $('chart').innerHTML = chrono.map((s, i) => `
+    <button class="col ${s.list.length ? '' : 'empty'} ${i === selIdx ? 'sel' : ''}" data-k="${dayKey(s.d)}">
       ${showVal ? `<span class="v">${s.total ? fmtOz(s.total) : ''}</span>` : ''}
       <span class="b" style="height:${Math.max(3, barMax * s.total / max)}px"></span>
-      <span class="d">${label(s.d)}</span>
-    </button>`).join('') + avgLine;
+      <span class="d">${label(s.d, i)}</span>
+    </button>`).join('') + avgLine + tip;
   const sel = chrono.find((s) => dayKey(s.d) === selDay);
   const dname = dayKey(sel.d) === dayKey(new Date()) ? 'วันนี้ · ' : '';
   $('day-detail').innerHTML = `<div class="detail-head"><b>${dname}${sel.d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
@@ -583,6 +603,16 @@ function renderReport() {
     ${sel.list.length ? sel.list.map((f) => feedRow(f)).join('') : '<div class="empty">ไม่มีบันทึก</div>'}`;
 }
 $('chart').onclick = (e) => { const c = e.target.closest('.col'); if (c) { selDay = c.dataset.k; renderReport(); } };
+// ลากนิ้วไปตามกราฟเพื่อเลื่อนดูทีละวัน
+let scrubbing = false;
+const scrubAt = (x) => {
+  const cols = [...$('chart').querySelectorAll('.col')]; if (!cols.length) return;
+  const c = cols.find((el) => { const r = el.getBoundingClientRect(); return x >= r.left - 2 && x <= r.right + 2; });
+  if (c && c.dataset.k !== selDay) { selDay = c.dataset.k; renderReport(); if (navigator.vibrate) navigator.vibrate(5); }
+};
+$('chart').addEventListener('pointerdown', (e) => { scrubbing = true; scrubAt(e.clientX); });
+$('chart').addEventListener('pointermove', (e) => { if (scrubbing) scrubAt(e.clientX); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => $('chart').addEventListener(t, () => (scrubbing = false)));
 $('ranges').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   range = +b.dataset.d; document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x === b)); renderReport();
