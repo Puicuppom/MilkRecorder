@@ -21,9 +21,9 @@ const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/
 
 function message(it) {
   if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว', tag: 'milk-test' };
-  const body = `ล่าสุด ${hm(it.last)} · ถัดไป ${hm(it.due)}`;
-  if (it.kind === 'pre') return { title: `🍼 อีก ${it.lead} นาที กินนม`, body, tag: 'milk-reminder' };
-  return { title: '🍼 ถึงเวลากินนม', body, tag: 'milk-reminder' };
+  const body = `มื้อล่าสุด ${hm(it.last)} น.  ·  มื้อถัดไป ${hm(it.due)} น.`;
+  if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
+  return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
 }
 
 module.exports = async (req, res) => {
