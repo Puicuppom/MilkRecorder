@@ -18,13 +18,12 @@ const rpc = async (fn, body) => {
 };
 
 const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
-const hrs = (min) => { const h = min / 60; return (h % 1 ? h.toFixed(1) : h) + ' ชม.'; };
 
 function message(it) {
-  if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว แม้ปิดแอป', tag: 'milk-test' };
-  const last = `มื้อล่าสุด ${hm(it.last)} น. · ${Number(it.amount)} oz`;
-  if (it.kind === 'pre') return { title: `อีก ${it.lead} นาทีถึงเวลากินนม`, body: `มื้อถัดไป ${hm(it.due)} น. (${last})`, tag: 'milk-reminder' };
-  return { title: 'ถึงเวลากินนมแล้ว 🍼', body: `ไม่ได้กินมาครบ ${hrs(it.every)} แล้ว (${last})`, tag: 'milk-reminder' };
+  if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว', tag: 'milk-test' };
+  const body = `ล่าสุด ${hm(it.last)} · ถัดไป ${hm(it.due)}`;
+  if (it.kind === 'pre') return { title: `🍼 อีก ${it.lead} นาที กินนม`, body, tag: 'milk-reminder' };
+  return { title: '🍼 ถึงเวลากินนม', body, tag: 'milk-reminder' };
 }
 
 module.exports = async (req, res) => {
