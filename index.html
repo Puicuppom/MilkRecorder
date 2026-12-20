@@ -188,8 +188,9 @@
   .cal-grid .day{aspect-ratio:1/1.1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#F7F5FC;padding:0;min-width:0;border:2px solid transparent}
   .cal-grid .day .n{font-size:12px;color:var(--muted);line-height:1}
   .cal-grid .day .o{font-size:13px;font-weight:600;color:var(--ink);line-height:1.1}
-  .cal-grid .day.has .n{color:var(--ink)}
-  .cal-grid .day.today .n{color:var(--pink);font-weight:700}
+  .cal-grid .day.has .n{color:var(--ink);font-weight:500}
+  .cal-grid .day.today .n{background:var(--ink);color:#fff;font-weight:600;border-radius:999px;padding:2px 6px}
+  .cal-grid .day .o small{font-size:9px;font-weight:500;margin-left:1px}
   .cal-grid .day.sel{border-color:var(--ink)}
   .cal-grid .day.future{opacity:.35}
   .cal-legend{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:11px;color:var(--muted);margin-top:10px}
@@ -594,7 +595,7 @@ function renderCal(stats, max) {
     const d = new Date(y, mo, i, 12), k = dayKey(d), s = by[k];
     const future = d > now && k !== tKey;
     cells += `<button class="day ${s && s.total ? 'has' : ''} ${k === tKey ? 'today' : ''} ${k === selDay ? 'sel' : ''} ${future ? 'future' : ''}" data-k="${k}" ${future ? 'disabled' : ''} style="${calColor(s && s.total, max)}">
-      <span class="n">${i}</span>${s && s.total ? `<span class="o">${fmtOz(s.total)}</span>` : ''}</button>`;
+      <span class="n">${i}</span>${s && s.total ? `<span class="o">${fmtOz(s.total)}<small>oz</small></span>` : ''}</button>`;
   }
   $('cal').innerHTML = `<div class="cal-head"><button id="cal-prev" aria-label="เดือนก่อน">‹</button>
       <h2>${calMonth.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</h2>
