@@ -421,6 +421,9 @@ async function loadData() {
   if (error) { toast('โหลดข้อมูลไม่ได้: ' + error.message); return; }
   feedings = [...getQueue().map((q) => ({ ...q, _pending: true })), ...data];
   loadedSince = since;
+  // จำปริมาณนม: ใช้ปริมาณของมื้อล่าสุด (บันทึกจากเครื่องไหนก็ได้) ถ้าใหม่กว่าที่กดปรับไว้ในเครื่องนี้
+  const latest = data[0];
+  if (latest && new Date(latest.fed_at) > (+localStorage.getItem('mr_amount_at') || 0)) setAmount(+latest.amount_oz, false);
   sortFeedings(); renderAll();
 }
 const sortFeedings = () => feedings.sort((a, b) => new Date(b.fed_at) - new Date(a.fed_at));
@@ -476,9 +479,10 @@ async function deleteFeeding(f) {
 }
 
 // ===== Amount stepper =====
-function setAmount(v) {
+function setAmount(v, manual = true) {
   amount = Math.min(MAX, Math.max(MIN, Math.round(v * 2) / 2));
   localStorage.setItem('mr_amount', amount);
+  if (manual) localStorage.setItem('mr_amount_at', Date.now());
   $('amount').textContent = amount.toFixed(1);
   $('amount-ml').textContent = `≈ ${Math.round(amount * OZ_ML)} มล.`;
 }
@@ -795,7 +799,7 @@ $('nav').onclick = (e) => {
   window.scrollTo(0, 0);
 };
 
-setAmount(amount);
+setAmount(amount, false);
 setType(milkType);
 $('type-row').onclick = (e) => { const b = e.target.closest('.type-btn'); if (b) setType(b.dataset.t); };
 // ===== Reminder =====
