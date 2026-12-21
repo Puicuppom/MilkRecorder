@@ -421,9 +421,7 @@ async function loadData() {
   if (error) { toast('โหลดข้อมูลไม่ได้: ' + error.message); return; }
   feedings = [...getQueue().map((q) => ({ ...q, _pending: true })), ...data];
   loadedSince = since;
-  // จำปริมาณนม: ใช้ปริมาณของมื้อล่าสุด (บันทึกจากเครื่องไหนก็ได้) ถ้าใหม่กว่าที่กดปรับไว้ในเครื่องนี้
-  const latest = data[0];
-  if (latest && new Date(latest.fed_at) > (+localStorage.getItem('mr_amount_at') || 0)) setAmount(+latest.amount_oz, false);
+
   sortFeedings(); renderAll();
 }
 const sortFeedings = () => feedings.sort((a, b) => new Date(b.fed_at) - new Date(a.fed_at));
@@ -482,7 +480,6 @@ async function deleteFeeding(f) {
 function setAmount(v, manual = true) {
   amount = Math.min(MAX, Math.max(MIN, Math.round(v * 2) / 2));
   localStorage.setItem('mr_amount', amount);
-  if (manual) localStorage.setItem('mr_amount_at', Date.now());
   $('amount').textContent = amount.toFixed(1);
   $('amount-ml').textContent = `≈ ${Math.round(amount * OZ_ML)} มล.`;
 }
@@ -550,7 +547,17 @@ function feedRow(f, withDate = false) {
       <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${typeTag(f.note)}${gp ? `<span class="gap">ห่างมื้อก่อน ${gapText(gp)}</span>` : ''}${f._pending ? ' <span class="pending">• รอส่ง</span>' : ''}</div></div>
     <div class="oz">${fmtOz(+f.amount_oz)} <small>oz</small></div></div></div>`;
 }
+// จำปริมาณนม: ตั้งเป็นปริมาณของมื้อล่าสุดทุกครั้งที่มื้อล่าสุดเปลี่ยน (เพิ่ม/แก้/ลบ จากเครื่องไหนก็ได้)
+// ถ้ากด − / + เอง ค่าที่ปรับจะอยู่จนกว่ามื้อล่าสุดจะเปลี่ยน
+function syncAmount() {
+  const latest = feedings[0]; if (!latest) return;
+  const key = `${latest.id}|${latest.amount_oz}`;
+  if (localStorage.getItem('mr_amount_src') === key) return;
+  localStorage.setItem('mr_amount_src', key);
+  setAmount(+latest.amount_oz, false);
+}
 function renderAll() {
+  syncAmount();
   const now = new Date();
   const today = feedings.filter((f) => dayKey(new Date(f.fed_at)) === dayKey(now));
   const total = today.reduce((s, f) => s + +f.amount_oz, 0);
