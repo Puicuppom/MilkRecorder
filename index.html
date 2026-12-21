@@ -58,7 +58,7 @@
   /* stepper */
   .stepper-title{text-align:center;font-size:14px;color:var(--muted);margin-bottom:6px}
   .stepper{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .step-btn{width:72px;height:72px;border-radius:24px;font-size:38px;font-weight:500;line-height:1;display:grid;place-items:center;transition:transform .08s}
+  .step-btn{touch-action:manipulation;-webkit-user-select:none;user-select:none;width:72px;height:72px;border-radius:24px;font-size:38px;font-weight:500;line-height:1;display:grid;place-items:center;transition:transform .08s}
   .step-btn:active{transform:scale(.92)}
   .step-btn.minus{background:var(--blue-soft);color:var(--blue)}
   .step-btn.plus{background:var(--pink-soft);color:var(--pink)}
@@ -483,11 +483,17 @@ function setAmount(v, manual = true) {
   $('amount').textContent = amount.toFixed(1);
   $('amount-ml').textContent = `≈ ${Math.round(amount * OZ_ML)} มล.`;
 }
-function holdRepeat(el, fn) {   // กดค้างเพื่อเพิ่ม/ลดต่อเนื่อง
-  let t1, t2;
-  const stop = () => { clearTimeout(t1); clearInterval(t2); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); t1 = setTimeout(() => (t2 = setInterval(fn, 120)), 450); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, stop));
+function holdRepeat(el, fn) {   // แตะ = ±0.5 ครั้งเดียว · กดค้างนิ่ง ๆ = เปลี่ยนต่อเนื่อง · ถ้านิ้วเลื่อน (กำลังเลื่อนจอ) ไม่นับ
+  let t1, t2, x0, y0, active = false, held = false;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); active = false; };
+  el.addEventListener('pointerdown', (e) => {
+    stop(); active = true; held = false; x0 = e.clientX; y0 = e.clientY;
+    t1 = setTimeout(() => { held = true; fn(); t2 = setInterval(fn, 120); }, 500);
+  });
+  el.addEventListener('pointermove', (e) => { if (active && !held && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+  el.addEventListener('pointerup', () => { const tap = active && !held; stop(); if (tap) fn(); });
+  ['pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, stop));
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 holdRepeat($('minus'), () => setAmount(amount - STEP));
 holdRepeat($('plus'), () => setAmount(amount + STEP));
@@ -806,6 +812,7 @@ $('nav').onclick = (e) => {
   window.scrollTo(0, 0);
 };
 
+localStorage.removeItem('mr_amount_src');   // เปิดแอปใหม่: เริ่มจากปริมาณของมื้อล่าสุดเสมอ
 setAmount(amount, false);
 setType(milkType);
 $('type-row').onclick = (e) => { const b = e.target.closest('.type-btn'); if (b) setType(b.dataset.t); };
@@ -916,7 +923,13 @@ function tickClock() {
 }
 tickClock(); setInterval(tickClock, 1000);
 setInterval(() => { if (started && !document.hidden) loadData(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadData(); flushQueue(); } });
+// กลับเข้าแอปหลังพักไว้เกิน 5 นาที: ตั้งปริมาณกลับเป็นของมื้อล่าสุด (ทิ้งค่าที่เคยกดปรับค้างไว้)
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 5 * 60000) localStorage.removeItem('mr_amount_src');
+  if (started) { loadData(); flushQueue(); }
+});
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </body>
