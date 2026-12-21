@@ -20,7 +20,12 @@ const rpc = async (fn, body) => {
 const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
 
 function message(it) {
-  if (it.kind === 'test') return { title: 'ทดสอบการเตือน 🔔', body: 'MilkRecorder เด้งเตือนได้แล้ว', tag: 'milk-test' };
+  // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)
+  if (it.kind === 'test') {
+    const last = it.last || new Date().toISOString();
+    const due = it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString();
+    return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(due)} (ล่าสุด ${hm(last)})`, tag: 'milk-test' };
+  }
   const body = `ถัดไป ${hm(it.due)} (ล่าสุด ${hm(it.last)})`;
   if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
   return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };

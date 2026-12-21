@@ -69,7 +69,9 @@ begin
 
   for s in select * from push_subs where enabled or test_pending for update loop
     if s.test_pending then
-      items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'test');
+      -- ทดสอบ: ส่งหน้าตาเหมือนแจ้งเตือนจริง โดยใช้มื้อล่าสุดจริง
+      items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'test',
+        'last', last_at, 'due', last_at + make_interval(mins => s.every_min), 'amount', last_amt, 'lead', s.lead_min, 'every', s.every_min);
       update push_subs set test_pending = false where endpoint = s.endpoint;
     end if;
     continue when not s.enabled or last_at is null;
