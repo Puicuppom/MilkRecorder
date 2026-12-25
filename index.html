@@ -367,7 +367,7 @@ let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d
 let loadedSince = null;       // ข้อมูลใน feedings ครอบคลุมตั้งแต่วันนี้
 let started = false;
 let selDay = null;
-let milkType = localStorage.getItem('mr_type2') || 'นมผง';
+let milkType = 'นมผง';         // ค่าเริ่มต้นนมผงเสมอ เลือกนมแม่ได้เป็นครั้ง ๆ
 const TYPES = ['นมผง', 'นมแม่'];
 const typeIcon = (t) => t === 'นมผง' ? '🍼' : t === 'นมแม่' ? '🤱' : '🍼';
 const typeTag = (t) => t === 'นมแม่' ? '<span class="tag m">นมแม่</span>' : t === 'นมผง' ? '<span class="tag f">นมผง</span>' : (t ? esc(t) : '');
@@ -377,7 +377,7 @@ function splitText(list) {
   return (m || f) ? `🤱 นมแม่ ${fmtOz(m)} oz · 🍼 นมผง ${fmtOz(f)} oz` : '';
 }
 function setType(t) {
-  milkType = t; localStorage.setItem('mr_type2', t);
+  milkType = t;
   document.querySelectorAll('#type-row .type-btn').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
 }
 
@@ -453,6 +453,7 @@ async function saveFeeding(when = new Date()) {
     toast(`บันทึกแล้ว ${fmtOz(amount)} ออนซ์ เวลา ${timeStr(when)} น.`);
     if (navigator.vibrate) navigator.vibrate(30);
   }
+  setType('นมผง');   // มื้อหน้ากลับเป็นนมผง
   sortFeedings(); renderAll();
   $('today-total').classList.remove('pop'); void $('today-total').offsetWidth; $('today-total').classList.add('pop');
 }
