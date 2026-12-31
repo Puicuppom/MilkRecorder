@@ -83,7 +83,7 @@ begin
     due_at := last_at + make_interval(mins => s.every_min);
     -- แจ้งเตือนค้าง: ส่งซ้ำเงียบ ๆ จนกว่าจะบันทึกมื้อใหม่ ถ้าเผลอปัดทิ้งจะกลับมาเอง
     -- Android: ทุก 10 นาที + ตอนมีมื้อใหม่ + ตอนถูกปัดทิ้ง (push_dismissed) · หยุด 6 ชม. หลังถึงเวลา
-    -- iPhone: ไม่อัปเดตทุก 10 นาที (iOS ลบ/แทนที่กล่องเก่าไม่ได้ จะซ้อน) ส่งเฉพาะตอนมีมื้อใหม่ และตอนถูกปัดทิ้ง
+    -- iPhone: ส่งเฉพาะตอนมีมื้อใหม่ (iOS ลบ/แทนที่กล่องเก่าไม่ได้ จะซ้อน) ไม่มีเตือนล่วงหน้า/ถึงเวลา ไม่ส่งซ้ำ
     -- ทุกครั้งที่ส่ง มือถือแสดงกล่องเสมอ (ไม่ส่งแบบที่ไม่แสดง เพื่อไม่ให้ Android/iPhone ลดความสำคัญหรือยกเลิกการแจ้งเตือน)
     -- และกล่องจะขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
     if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then 'ios' when now() >= due_at + interval '6 hours' then 'stale' else floor(extract(epoch from now()) / 600)::text end) then
@@ -92,6 +92,8 @@ begin
       update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then 'ios' when now() >= due_at + interval '6 hours' then 'stale' else floor(extract(epoch from now()) / 600)::text end where endpoint = s.endpoint;
     end if;
     k := null;
+    -- iPhone: ไม่เตือนล่วงหน้า/ถึงเวลา (ผู้ใช้เลือกให้เด้งเฉพาะตอนบันทึกมื้อ)
+    continue when s.endpoint like 'https://web.push.apple.com/%';
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then
       k := 'due';
       update push_subs set due_sent_for = due_at, pre_sent_for = due_at where endpoint = s.endpoint;
@@ -112,7 +114,8 @@ end $$;
 -- มือถือแจ้งว่าผู้ใช้ปัดกล่องทิ้ง: ให้รอบถัดไป (ภายใน 1 นาที) ส่งกล่องกลับมา
 create or replace function public.push_dismissed(p_endpoint text)
 returns void language sql security definer set search_path = public as $$
-  update push_subs set status_for = null where endpoint = p_endpoint and status_on and enabled;
+  update push_subs set status_for = null where endpoint = p_endpoint and status_on and enabled
+    and endpoint not like 'https://web.push.apple.com/%';   -- iPhone: ไม่ส่งกลับหลังปัดทิ้ง
 $$;
 grant execute on function public.push_dismissed(text) to anon, authenticated;
 

@@ -30,6 +30,8 @@ function message(it) {
   const type = it.note === 'นมแม่' || it.note === 'นมผง' ? it.note : '';
   const lastLine0 = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'status') {   // ส่งซ้ำเงียบ ๆ: ข้อความตามช่วงเวลา (ปกติ / ใกล้ถึง / ถึงเวลาแล้ว)
+    // iPhone: เด้งครั้งเดียวตอนบันทึกมื้อ ไม่มีนับถอยหลัง (ไม่อัปเดตตามมา)
+    if (String(it.endpoint).startsWith('https://web.push.apple.com/')) return { title: `🍼 มื้อถัดไป ${hm(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true };
     const left = (new Date(it.due) - Date.now()) / 60000;
     const key = `${it.last}|${it.amount}|${it.note}|${left <= 0 ? 'due' : it.lead && left <= it.lead ? 'pre' : 'n'}`;
     if (left <= 0) return { title: '🍼 ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true, key };

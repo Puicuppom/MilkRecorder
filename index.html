@@ -568,6 +568,7 @@ let statusKey = '';
 async function refreshStatus(force = false) {
   try {
     if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (isIOS) return;   // iPhone: แสดงจากเซิร์ฟเวอร์ตอนบันทึกมื้อเท่านั้น (iOS ลบกล่องเก่าไม่ได้ จะซ้อน)
     const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
     if (!remind.on || remind.status === false) {
       (await reg.getNotifications({ tag: 'milk-status' })).forEach((n) => n.close()); statusKey = ''; return;
