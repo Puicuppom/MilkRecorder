@@ -31,9 +31,10 @@ function message(it) {
   const lastLine0 = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'status') {   // ส่งซ้ำเงียบ ๆ: ข้อความตามช่วงเวลา (ปกติ / ใกล้ถึง / ถึงเวลาแล้ว)
     const left = (new Date(it.due) - Date.now()) / 60000;
-    if (left <= 0) return { title: '🍼 ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
-    if (it.lead && left <= it.lead) return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
-    return { title: `🍼 ถัดไป ${hm(it.due)}${leftText(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true };
+    const key = `${it.last}|${it.amount}|${it.note}|${left <= 0 ? 'due' : it.lead && left <= it.lead ? 'pre' : 'n'}`;
+    if (left <= 0) return { title: '🍼 ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true, key };
+    if (it.lead && left <= it.lead) return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true, key };
+    return { title: `🍼 ถัดไป ${hm(it.due)}${leftText(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true, key };
   }
   const lastLine = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'test') {   // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)

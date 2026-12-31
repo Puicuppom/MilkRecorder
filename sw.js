@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v32';
+const CACHE = 'milkrecorder-v33';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -66,11 +66,17 @@ self.addEventListener('push', (e) => {
     // กล่องเดียวเสมอ: ปิดกล่องเก่าก่อนแสดงอันใหม่ (iPhone ไม่แทนที่กล่องที่ tag เดียวกันให้เอง)
     const old = await self.registration.getNotifications();
     const hadStatus = old.some((n) => n.tag === 'milk-status' && n.data && n.data.sticky);
+    // อัปเดตเงียบ ๆ ที่มาทุกนาที: ถ้ากล่องยังอยู่ ข้อมูลเหมือนเดิม และแสดงมายังไม่ถึง 10 นาที ไม่ต้องแสดงใหม่
+    // (ถ้ากล่องหายเพราะถูกปัดทิ้ง จะแสดงกลับมาทันที)
+    if (d.silent && d.key) {
+      const cur = old.find((n) => n.tag === 'milk-status' && n.data && n.data.key === d.key);
+      if (cur && Date.now() - (cur.data.shownAt || 0) < 9.5 * 60000) return;
+    }
     old.forEach((n) => { if (n.data) n.data.sticky = null; n.close(); });
     const base = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status' };
     if (d.silent) {   // อัปเดตเงียบ ๆ (มื้อล่าสุด/ถัดไป)
       return self.registration.showNotification(title, { ...base, renotify: false, silent: true,
-        requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body } } });
+        requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body }, key: d.key || null, shownAt: Date.now() } });
     }
     // เตือนล่วงหน้า/ถึงเวลา: กล่องเดียวกัน เปลี่ยนข้อความ + มีเสียง
     const keep = d.merge === true || hadStatus;
@@ -79,11 +85,26 @@ self.addEventListener('push', (e) => {
   })());
 });
 
-// เผลอปัดแจ้งเตือนค้างทิ้ง: แสดงกลับมาเงียบ ๆ (ปิดจริงได้ที่ 🔔 > โชว์ค้างบนจอล็อก)
+// เผลอปัดกล่องทิ้ง: แจ้งเซิร์ฟเวอร์ให้ส่งกลับมาในรอบถัดไป (ภายใน 1 นาที) และลองแสดงกลับทันที
+// (ปิดจริงได้ที่ 🔔 > โชว์ค้างบนจอล็อก)
+const SB_URL = 'https://fmbympgecspgqtnazrbm.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtYnltcGdlY3NwZ3F0bmF6cmJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTA3NDkwOTksImV4cCI6MjA2NjMyNTA5OX0.rqOrNDNRTF7WnDS6utTTKfFoNZKPiMZV_ttqYzYCaJs';
 self.addEventListener('notificationclose', (e) => {
   const n = e.notification, s = n.data && n.data.sticky;
   if (n.tag !== 'milk-status' || !s) return;
-  e.waitUntil(self.registration.showNotification(s.title, {
-    body: s.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status', renotify: false, silent: true, requireInteraction: true, data: n.data,
-  }));
+  e.waitUntil((async () => {
+    // ถ้าเป็นการปิดเพื่อแทนที่ด้วยกล่องใหม่ (ไม่ใช่ผู้ใช้ปัด) จะมีกล่องใหม่ขึ้นมาแล้ว: ไม่ต้องทำอะไร
+    await new Promise((r) => setTimeout(r, 1500));
+    if ((await self.registration.getNotifications({ tag: 'milk-status' })).length) return;
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      if (sub) await fetch(`${SB_URL}/rest/v1/rpc/push_dismissed`, { method: 'POST',
+        headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_endpoint: sub.endpoint }) });
+    } catch {}
+    try {
+      await self.registration.showNotification(s.title, { body: s.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status',
+        renotify: false, silent: true, requireInteraction: true, data: { ...n.data, shownAt: Date.now() } });
+    } catch {}
+  })());
 });
