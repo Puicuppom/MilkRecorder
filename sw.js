@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v24';
+const CACHE = 'milkrecorder-v25';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -62,8 +62,9 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   const title = d.title || 'MilkRecorder';
-  e.waitUntil(self.registration.showNotification(title, {
-    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png',
-    tag: d.tag || 'milk-reminder', renotify: true, vibrate: [300, 150, 300, 150, 300], data: { url: './' },
-  }));
+  // silent = แจ้งเตือนค้าง (มื้อล่าสุด/ถัดไป) แทนที่อันเดิมเงียบ ๆ ไม่มีเสียงไม่สั่น
+  const opt = d.silent
+    ? { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-status', renotify: false, silent: true, requireInteraction: !!d.sticky, data: { url: './' } }
+    : { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-reminder', renotify: true, vibrate: [300, 150, 300, 150, 300], data: { url: './' } };
+  e.waitUntil(self.registration.showNotification(title, opt));
 });

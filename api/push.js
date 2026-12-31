@@ -26,6 +26,7 @@ function message(it) {
     const due = it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString();
     return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(due)} (ล่าสุด ${hm(last)})`, tag: 'milk-test' };
   }
+  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
   const body = `ถัดไป ${hm(it.due)} (ล่าสุด ${hm(it.last)})`;
   if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
   return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
@@ -43,7 +44,7 @@ module.exports = async (req, res) => {
     await Promise.all((data.items || []).map(async (it) => {
       try {
         await webpush.sendNotification({ endpoint: it.endpoint, keys: { p256dh: it.p256dh, auth: it.auth } },
-          JSON.stringify(message(it)), { TTL: 1800, urgency: 'high' });
+          JSON.stringify(message(it)), { TTL: it.kind === 'status' ? 43200 : 1800, urgency: it.kind === 'status' ? 'normal' : 'high' });
         sent++;
       } catch (e) {
         if (e.statusCode === 404 || e.statusCode === 410) gone.push(it.endpoint);

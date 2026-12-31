@@ -819,7 +819,7 @@ setType(milkType);
 $('type-row').onclick = (e) => { const b = e.target.closest('.type-btn'); if (b) setType(b.dataset.t); };
 // ===== Reminder =====
 const RKEY = 'mr_remind';
-let remind = (() => { try { return { on: false, every: 2, lead: 10, ...JSON.parse(localStorage.getItem(RKEY) || '{}') }; } catch { return { on: false, every: 2, lead: 10 }; } })();
+let remind = (() => { try { return { on: false, every: 2, lead: 10, status: true, ...JSON.parse(localStorage.getItem(RKEY) || '{}') }; } catch { return { on: false, every: 2, lead: 10, status: true }; } })();
 const saveRemind = () => { localStorage.setItem(RKEY, JSON.stringify(remind)); $('remind-dot').classList.toggle('on', remind.on); checkReminder(); };
 const hrsText = (h) => (h % 1 ? h.toFixed(1) : h) + ' ชม.';
 function lastFeed() { const now = new Date(); return feedings.find((f) => new Date(f.fed_at) <= now && !String(f.id).startsWith('x-')) || null; }
@@ -860,8 +860,11 @@ async function syncPush(r, test = false) {
   }
   const j = (await getPushSub(true)).toJSON();
   pushStep('กำลังบันทึกการตั้งค่า…');
-  const { error } = await withTimeout(db.rpc('push_save', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
-    p_every_min: Math.round(r.every * 60), p_lead_min: r.lead, p_enabled: true, p_test: test }), 15000, 'เชื่อมต่อ Supabase ไม่ได้ (หมดเวลา)');
+  const args = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
+    p_every_min: Math.round(r.every * 60), p_lead_min: r.lead, p_enabled: true, p_test: test };
+  let { error } = await withTimeout(db.rpc('push_save', { ...args, p_status: r.status !== false }), 15000, 'เชื่อมต่อ Supabase ไม่ได้ (หมดเวลา)');
+  // ถ้ายังไม่ได้รัน SQL แจ้งเตือนค้าง ใช้แบบเดิมไปก่อน
+  if (error && /p_status|function/i.test(error.message)) ({ error } = await db.rpc('push_save', args));
   if (error) throw new Error(/push_save|function/i.test(error.message) ? 'ยังไม่ได้รัน SQL ระบบเตือนใน Supabase' : error.message);
 }
 // แสดงผลบนการ์ดนาฬิกา (การเด้งเตือนมาจากเซิร์ฟเวอร์)
@@ -884,6 +887,7 @@ $('remind-btn').onclick = () => {
     <div class="set-row"><div class="l">เปิดการเตือน<small>เด้งเตือนได้แม้ปิดแอป</small></div><button class="switch ${r.on ? 'on' : ''}" id="r-on"></button></div>
     <div class="set-row"><div class="l">เตือนเมื่อไม่ได้กินครบ<small>นับจากมื้อล่าสุด</small></div>
       <div class="mini-step"><button id="r-e-">−</button><b id="r-e">${hrsText(r.every)}</b><button id="r-e+">+</button></div></div>
+    <div class="set-row"><div class="l">โชว์ค้างบนจอล็อก<small>มื้อถัดไป / มื้อล่าสุด อัปเดตเองทุกมื้อ</small></div><button class="switch ${r.status !== false ? 'on' : ''}" id="r-st"></button></div>
     <div class="set-row"><div class="l">เตือนล่วงหน้า</div>
       <div class="mini-step"><button id="r-l-">−</button><b id="r-l">${r.lead ? r.lead + ' นาที' : 'ไม่เตือน'}</b><button id="r-l+">+</button></div></div>
     <div class="hint" id="r-hint"></div>
@@ -893,6 +897,7 @@ $('remind-btn').onclick = () => {
   $('r-hint').innerHTML = (p === 'ios-browser' ? '⚠️ ตอนนี้เปิดอยู่ใน Safari ต้องกดแชร์ > "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดแอปจากไอคอนก่อน ถึงจะเด้งเตือนได้' : p === 'granted' ? '✅ อนุญาตการแจ้งเตือนแล้ว' : p === 'denied' ? '⚠️ การแจ้งเตือนถูกปิด เปิดได้ที่การตั้งค่าของมือถือ' : p === 'unsupported' ? '⚠️ เครื่องนี้ยังเด้งเตือนไม่ได้ (iPhone ต้อง "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอน, iOS 16.4 ขึ้นไป)' : 'กดบันทึกแล้วเครื่องจะถามสิทธิ์แจ้งเตือน ให้กด "อนุญาต"')
     + '<br>นับจากมื้อล่าสุดของทุกคนที่ใช้แอป อาจช้าไปได้ราว 1 นาที';
   $('r-on').onclick = (e) => { r.on = !r.on; e.currentTarget.classList.toggle('on', r.on); };
+  $('r-st').onclick = (e) => { r.status = r.status === false; e.currentTarget.classList.toggle('on', r.status); };
   const se = (d) => { r.every = Math.min(8, Math.max(0.5, r.every + d)); $('r-e').textContent = hrsText(r.every); };
   const sl = (d) => { r.lead = Math.min(60, Math.max(0, r.lead + d)); $('r-l').textContent = r.lead ? r.lead + ' นาที' : 'ไม่เตือน'; };
   $('r-e-').onclick = () => se(-0.5); $('r-e+').onclick = () => se(0.5);

@@ -32,18 +32,23 @@ create table if not exists public.push_subs (
   updated_at   timestamptz not null default now()
 );
 alter table public.push_subs enable row level security;
+-- แจ้งเตือนค้างบนจอล็อก (มื้อล่าสุด / มื้อถัดไป)
+alter table public.push_subs add column if not exists status_on boolean not null default true;
+alter table public.push_subs add column if not exists status_for text;
 
+drop function if exists public.push_save(text, text, text, int, int, boolean, boolean);
 create or replace function public.push_save(p_endpoint text, p_p256dh text, p_auth text,
-  p_every_min int, p_lead_min int, p_enabled boolean, p_test boolean default false)
+  p_every_min int, p_lead_min int, p_enabled boolean, p_test boolean default false, p_status boolean default true)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
-  insert into push_subs (endpoint, p256dh, auth, user_id, every_min, lead_min, enabled, test_pending, updated_at)
-  values (p_endpoint, p_p256dh, p_auth, auth.uid(), p_every_min, p_lead_min, p_enabled, p_test, now())
+  insert into push_subs (endpoint, p256dh, auth, user_id, every_min, lead_min, enabled, test_pending, status_on, status_for, updated_at)
+  values (p_endpoint, p_p256dh, p_auth, auth.uid(), p_every_min, p_lead_min, p_enabled, p_test, p_status, null, now())
   on conflict (endpoint) do update set
     p256dh = excluded.p256dh, auth = excluded.auth, user_id = excluded.user_id,
     every_min = excluded.every_min, lead_min = excluded.lead_min, enabled = excluded.enabled,
-    test_pending = push_subs.test_pending or excluded.test_pending, updated_at = now();
+    test_pending = push_subs.test_pending or excluded.test_pending,
+    status_on = excluded.status_on, status_for = null, updated_at = now();
 end $$;
 
 create or replace function public.push_delete(p_endpoint text)
@@ -76,6 +81,12 @@ begin
     end if;
     continue when not s.enabled or last_at is null;
     due_at := last_at + make_interval(mins => s.every_min);
+    -- แจ้งเตือนค้าง: ส่งใหม่ (แทนที่อันเดิม) เมื่อมื้อล่าสุดเปลี่ยน
+    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || s.every_min) then
+      items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'status',
+        'due', due_at, 'last', last_at, 'amount', last_amt, 'every', s.every_min);
+      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || s.every_min where endpoint = s.endpoint;
+    end if;
     k := null;
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then
       k := 'due';
@@ -101,9 +112,9 @@ begin
   delete from push_subs where endpoint = any(p_endpoints);
 end $$;
 
-revoke all on function public.push_save(text, text, text, int, int, boolean, boolean) from public, anon;
+revoke all on function public.push_save(text, text, text, int, int, boolean, boolean, boolean) from public, anon;
 revoke all on function public.push_delete(text) from public, anon;
-grant execute on function public.push_save(text, text, text, int, int, boolean, boolean) to authenticated;
+grant execute on function public.push_save(text, text, text, int, int, boolean, boolean, boolean) to authenticated;
 grant execute on function public.push_delete(text) to authenticated;
 grant execute on function public.push_due(text) to anon, authenticated;
 grant execute on function public.push_gone(text, text[]) to anon, authenticated;
