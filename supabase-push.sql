@@ -81,11 +81,11 @@ begin
     end if;
     continue when not s.enabled or last_at is null;
     due_at := last_at + make_interval(mins => s.every_min);
-    -- แจ้งเตือนค้าง: ส่งใหม่ (แทนที่อันเดิม) เมื่อมื้อล่าสุดเปลี่ยน
-    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min) then
+    -- แจ้งเตือนค้าง: ส่งใหม่ (แทนที่อันเดิมเงียบ ๆ) เมื่อมื้อล่าสุดเปลี่ยน และทุก 10 นาทีก่อนถึงเวลา ให้กล่องขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
+    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() < due_at then floor(extract(epoch from now()) / 600)::text else 'late' end) then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'status',
         'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'every', s.every_min);
-      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min where endpoint = s.endpoint;
+      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() < due_at then floor(extract(epoch from now()) / 600)::text else 'late' end where endpoint = s.endpoint;
     end if;
     k := null;
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then

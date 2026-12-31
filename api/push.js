@@ -19,9 +19,17 @@ const rpc = async (fn, body) => {
 
 const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
 
+// นับถอยหลังในหัวข้อ เช่น " · อีก 1 ชม. 20 น."
+function leftText(due) {
+  const m = Math.round((new Date(due) - Date.now()) / 60000);
+  if (m <= 0) return ' · ถึงเวลาแล้ว';
+  const h = Math.floor(m / 60);
+  return ` · อีก ${h ? h + ' ชม. ' : ''}${m % 60} น.`;
+}
+
 function message(it) {
   const type = it.note === 'นมแม่' ? '🤱 นมแม่' : it.note === 'นมผง' ? '🍼 นมผง' : '';
-  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
+  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}${leftText(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
   const lastLine = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'test') {   // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)
     it = { ...it, last: it.last || new Date().toISOString(), due: it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString(), amount: it.amount || 0 };
