@@ -20,21 +20,20 @@ const rpc = async (fn, body) => {
 const hm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
 
 // นับถอยหลังในหัวข้อ เช่น " · อีก 1 ชม. 20 น."
-function leftText(due) {
+function leftText(due) {   // สั้น ๆ ให้หัวข้อไม่โดนตัด เช่น " · อีก 1:15" หรือ " · อีก 25 น."
   const m = Math.round((new Date(due) - Date.now()) / 60000);
   if (m <= 0) return ' · ถึงเวลาแล้ว';
-  const h = Math.floor(m / 60);
-  return ` · อีก ${h ? h + ' ชม. ' : ''}${m % 60} น.`;
+  return m >= 60 ? ` · อีก ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : ` · อีก ${m} น.`;
 }
 
 function message(it) {
-  const type = it.note === 'นมแม่' ? '🤱 นมแม่' : it.note === 'นมผง' ? '🍼 นมผง' : '';
+  const type = it.note === 'นมแม่' || it.note === 'นมผง' ? it.note : '';
   const lastLine0 = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'status') {   // ส่งซ้ำเงียบ ๆ: ข้อความตามช่วงเวลา (ปกติ / ใกล้ถึง / ถึงเวลาแล้ว)
     const left = (new Date(it.due) - Date.now()) / 60000;
     if (left <= 0) return { title: '🍼 ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
     if (it.lead && left <= it.lead) return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
-    return { title: `🍼 มื้อถัดไป ${hm(it.due)}${leftText(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true };
+    return { title: `🍼 ถัดไป ${hm(it.due)}${leftText(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true };
   }
   const lastLine = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'test') {   // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)

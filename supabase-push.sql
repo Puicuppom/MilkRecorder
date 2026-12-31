@@ -82,13 +82,13 @@ begin
     continue when not s.enabled or last_at is null;
     due_at := last_at + make_interval(mins => s.every_min);
     -- แจ้งเตือนค้าง: ส่งซ้ำเงียบ ๆ จนกว่าจะบันทึกมื้อใหม่ ถ้าเผลอปัดทิ้งจะกลับมาเอง
-    -- ช่วงปกติทุก 5 นาที · ช่วงใกล้ถึง/เลยเวลาทุก 1 นาที · หยุด 6 ชม. หลังถึงเวลา
-    -- iPhone: อัปเดตทุก 30 นาทีก่อนถึงเวลา (iOS ไม่แทนที่กล่องเดิมให้เอง เลยไม่ส่งถี่) และตอนมีมื้อใหม่
+    -- ช่วงปกติทุก 10 นาที · Android ช่วงใกล้ถึง/เลยเวลาทุก 1 นาที · หยุด 6 ชม. หลังถึงเวลา
+    -- iPhone: ทุก 10 นาทีก่อนถึงเวลา และตอนมีมื้อใหม่ (แอปปิดกล่องเก่าก่อนแสดงอันใหม่ ไม่ให้ซ้อน)
     -- และกล่องจะขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
-    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then (case when now() >= due_at then 'ios-late' else 'ios' || floor(extract(epoch from now()) / 1800)::text end) when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 300)::text end) then
+    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then (case when now() >= due_at then 'ios-late' else 'ios' || floor(extract(epoch from now()) / 600)::text end) when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 600)::text end) then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'status',
         'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min);
-      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then (case when now() >= due_at then 'ios-late' else 'ios' || floor(extract(epoch from now()) / 1800)::text end) when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 300)::text end where endpoint = s.endpoint;
+      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then (case when now() >= due_at then 'ios-late' else 'ios' || floor(extract(epoch from now()) / 600)::text end) when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 600)::text end where endpoint = s.endpoint;
     end if;
     k := null;
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then
