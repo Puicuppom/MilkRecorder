@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v25';
+const CACHE = 'milkrecorder-v26';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -64,7 +64,16 @@ self.addEventListener('push', (e) => {
   const title = d.title || 'MilkRecorder';
   // silent = แจ้งเตือนค้าง (มื้อล่าสุด/ถัดไป) แทนที่อันเดิมเงียบ ๆ ไม่มีเสียงไม่สั่น
   const opt = d.silent
-    ? { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-status', renotify: false, silent: true, requireInteraction: !!d.sticky, data: { url: './' } }
+    ? { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-status', renotify: false, silent: true, requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body: d.body || '' } } }
     : { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-reminder', renotify: true, vibrate: [300, 150, 300, 150, 300], data: { url: './' } };
   e.waitUntil(self.registration.showNotification(title, opt));
+});
+
+// เผลอปัดแจ้งเตือนค้างทิ้ง: แสดงกลับมาเงียบ ๆ (ปิดจริงได้ที่ 🔔 > โชว์ค้างบนจอล็อก)
+self.addEventListener('notificationclose', (e) => {
+  const n = e.notification, s = n.data && n.data.sticky;
+  if (n.tag !== 'milk-status' || !s) return;
+  e.waitUntil(self.registration.showNotification(s.title, {
+    body: s.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status', renotify: false, silent: true, requireInteraction: true, data: n.data,
+  }));
 });

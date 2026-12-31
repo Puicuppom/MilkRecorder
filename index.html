@@ -563,8 +563,28 @@ function syncAmount() {
   localStorage.setItem('mr_amount_src', key);
   setAmount(+latest.amount_oz, false);
 }
+// แจ้งเตือนค้างบนจอล็อก: อัปเดตจากในแอปด้วย (ทันทีที่เปิดแอป/บันทึก ไม่ต้องรอเซิร์ฟเวอร์)
+let statusKey = '';
+async function refreshStatus(force = false) {
+  try {
+    if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
+    if (!remind.on || remind.status === false) {
+      (await reg.getNotifications({ tag: 'milk-status' })).forEach((n) => n.close()); statusKey = ''; return;
+    }
+    const last = lastFeed(); if (!last) return;
+    const due = new Date(new Date(last.fed_at).getTime() + remind.every * 3600000);
+    const title = `🍼 มื้อถัดไป ${timeStr(due)}`, body = `ล่าสุด ${timeStr(new Date(last.fed_at))} · ${fmtOz(+last.amount_oz)} oz`;
+    const open = (await reg.getNotifications({ tag: 'milk-status' })).length > 0;
+    if (!force && open && statusKey === title + body) return;
+    statusKey = title + body;
+    await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status', renotify: false, silent: true,
+      requireInteraction: true, data: { url: './', sticky: { title, body } } });
+  } catch {}
+}
 function renderAll() {
   syncAmount();
+  refreshStatus();
   const now = new Date();
   const today = feedings.filter((f) => dayKey(new Date(f.fed_at)) === dayKey(now));
   const total = today.reduce((s, f) => s + +f.amount_oz, 0);
@@ -912,7 +932,7 @@ $('remind-btn').onclick = () => {
     try { await syncPush(r, test); }
     catch (err) { bt.disabled = bs.disabled = false; show('⚠️ ตั้งเตือนไม่สำเร็จ: ' + esc(err.message || err), 'err'); return; }
     finally { pushStep = () => {}; }
-    remind = r; closeModal(); saveRemind();
+    remind = r; closeModal(); saveRemind(); refreshStatus(true);
     if (test) toast('ส่งแล้ว จะเด้งภายใน 1 นาที ลองปิดแอปรอดูได้', null, null, 6000);
     else toast(r.on ? `เปิดเตือนแล้ว: ไม่ได้กินครบ ${hrsText(r.every)}${r.lead ? ' · ล่วงหน้า ' + r.lead + ' นาที' : ''}` : 'ปิดการเตือนแล้ว');
   };
