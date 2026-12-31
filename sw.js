@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v33';
+const CACHE = 'milkrecorder-v34';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -66,13 +66,7 @@ self.addEventListener('push', (e) => {
     // กล่องเดียวเสมอ: ปิดกล่องเก่าก่อนแสดงอันใหม่ (iPhone ไม่แทนที่กล่องที่ tag เดียวกันให้เอง)
     const old = await self.registration.getNotifications();
     const hadStatus = old.some((n) => n.tag === 'milk-status' && n.data && n.data.sticky);
-    // อัปเดตเงียบ ๆ ที่มาทุกนาที: ถ้ากล่องยังอยู่ ข้อมูลเหมือนเดิม และแสดงมายังไม่ถึง 10 นาที ไม่ต้องแสดงใหม่
-    // (ถ้ากล่องหายเพราะถูกปัดทิ้ง จะแสดงกลับมาทันที)
-    if (d.silent && d.key) {
-      const cur = old.find((n) => n.tag === 'milk-status' && n.data && n.data.key === d.key);
-      if (cur && Date.now() - (cur.data.shownAt || 0) < 9.5 * 60000) return;
-    }
-    old.forEach((n) => { if (n.data) n.data.sticky = null; n.close(); });
+    // ทุก push ต้องแสดงกล่องเสมอ (ถ้าไม่แสดง Android จะลดความสำคัญ และ iPhone จะยกเลิกการแจ้งเตือน)
     const base = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status' };
     if (d.silent) {   // อัปเดตเงียบ ๆ (มื้อล่าสุด/ถัดไป)
       return self.registration.showNotification(title, { ...base, renotify: false, silent: true,
