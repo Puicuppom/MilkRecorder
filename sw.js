@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v26';
+const CACHE = 'milkrecorder-v27';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -61,12 +61,19 @@ self.addEventListener('notificationclick', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  const title = d.title || 'MilkRecorder';
-  // silent = แจ้งเตือนค้าง (มื้อล่าสุด/ถัดไป) แทนที่อันเดิมเงียบ ๆ ไม่มีเสียงไม่สั่น
-  const opt = d.silent
-    ? { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-status', renotify: false, silent: true, requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body: d.body || '' } } }
-    : { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'milk-reminder', renotify: true, vibrate: [300, 150, 300, 150, 300], data: { url: './' } };
-  e.waitUntil(self.registration.showNotification(title, opt));
+  const title = d.title || 'MilkRecorder', body = d.body || '';
+  e.waitUntil((async () => {
+    const base = { body, icon: 'icon-192.png', badge: 'icon-192.png' };
+    if (d.silent) {   // แจ้งเตือนค้าง (มื้อล่าสุด/ถัดไป): แทนที่อันเดิมเงียบ ๆ
+      return self.registration.showNotification(title, { ...base, tag: 'milk-status', renotify: false, silent: true,
+        requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body } } });
+    }
+    // เตือนล่วงหน้า/ถึงเวลา: ถ้ามีกล่องค้างอยู่ ใช้กล่องเดียวกัน (เปลี่ยนข้อความ + มีเสียง) ไม่ซ้อนเป็นอีกกล่อง
+    const merge = (await self.registration.getNotifications({ tag: 'milk-status' })).length > 0;
+    return self.registration.showNotification(title, { ...base, tag: merge ? 'milk-status' : (d.tag || 'milk-reminder'),
+      renotify: true, vibrate: [300, 150, 300, 150, 300], requireInteraction: merge,
+      data: merge ? { url: './', sticky: { title, body } } : { url: './' } });
+  })());
 });
 
 // เผลอปัดแจ้งเตือนค้างทิ้ง: แสดงกลับมาเงียบ ๆ (ปิดจริงได้ที่ 🔔 > โชว์ค้างบนจอล็อก)
