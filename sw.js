@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v30';
+const CACHE = 'milkrecorder-v31';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -63,16 +63,19 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   const title = d.title || 'MilkRecorder', body = d.body || '';
   e.waitUntil((async () => {
-    const base = { body, icon: 'icon-192.png', badge: 'icon-192.png' };
-    if (d.silent) {   // แจ้งเตือนค้าง (มื้อล่าสุด/ถัดไป): แทนที่อันเดิมเงียบ ๆ
-      return self.registration.showNotification(title, { ...base, tag: 'milk-status', renotify: false, silent: true,
+    // กล่องเดียวเสมอ: ปิดกล่องเก่าก่อนแสดงอันใหม่ (iPhone ไม่แทนที่กล่องที่ tag เดียวกันให้เอง)
+    const old = await self.registration.getNotifications();
+    const hadStatus = old.some((n) => n.tag === 'milk-status' && n.data && n.data.sticky);
+    old.forEach((n) => { if (n.data) n.data.sticky = null; n.close(); });
+    const base = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'milk-status' };
+    if (d.silent) {   // อัปเดตเงียบ ๆ (มื้อล่าสุด/ถัดไป)
+      return self.registration.showNotification(title, { ...base, renotify: false, silent: true,
         requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body } } });
     }
-    // เตือนล่วงหน้า/ถึงเวลา: ถ้ามีกล่องค้างอยู่ ใช้กล่องเดียวกัน (เปลี่ยนข้อความ + มีเสียง) ไม่ซ้อนเป็นอีกกล่อง
-    const merge = d.merge === true || (await self.registration.getNotifications({ tag: 'milk-status' })).length > 0;
-    return self.registration.showNotification(title, { ...base, tag: merge ? 'milk-status' : (d.tag || 'milk-reminder'),
-      renotify: true, vibrate: [300, 150, 300, 150, 300], requireInteraction: merge,
-      data: merge ? { url: './', sticky: { title, body } } : { url: './' } });
+    // เตือนล่วงหน้า/ถึงเวลา: กล่องเดียวกัน เปลี่ยนข้อความ + มีเสียง
+    const keep = d.merge === true || hadStatus;
+    return self.registration.showNotification(title, { ...base, renotify: true, vibrate: [300, 150, 300, 150, 300],
+      requireInteraction: keep, data: keep ? { url: './', sticky: { title, body } } : { url: './' } });
   })());
 });
 

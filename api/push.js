@@ -39,12 +39,12 @@ function message(it) {
   const lastLine = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'test') {   // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)
     it = { ...it, last: it.last || new Date().toISOString(), due: it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString(), amount: it.amount || 0 };
-    return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\nล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-test' };
+    return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\nล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-status' };
   }
   const body = `ถัดไป ${hm(it.due)}\n${lastLine}`;
   const merge = it.status === true;   // เปิดกล่องค้างไว้: ใช้กล่องเดียวกัน (มีเสียง)
-  if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder', merge };
-  return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder', merge };
+  if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-status', merge };
+  return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-status', merge };
 }
 
 module.exports = async (req, res) => {
