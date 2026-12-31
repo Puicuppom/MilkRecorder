@@ -59,7 +59,7 @@ module.exports = async (req, res) => {
     await Promise.all((data.items || []).map(async (it) => {
       try {
         await webpush.sendNotification({ endpoint: it.endpoint, keys: { p256dh: it.p256dh, auth: it.auth } },
-          JSON.stringify(message(it)), { TTL: it.kind === 'status' ? 43200 : 1800, urgency: it.kind === 'status' ? 'normal' : 'high' });
+          JSON.stringify(message(it)), { TTL: it.kind === 'status' ? 3600 : 1800, urgency: 'high' });
         sent++;
       } catch (e) {
         if (e.statusCode === 404 || e.statusCode === 410) gone.push(it.endpoint);
