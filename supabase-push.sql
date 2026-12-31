@@ -83,7 +83,8 @@ begin
     due_at := last_at + make_interval(mins => s.every_min);
     -- แจ้งเตือนค้าง: ส่งซ้ำเงียบ ๆ จนกว่าจะบันทึกมื้อใหม่ ถ้าเผลอปัดทิ้งจะกลับมาเอง
     -- Android: ทุก 10 นาที + ตอนมีมื้อใหม่ + ตอนถูกปัดทิ้ง (push_dismissed) · หยุด 6 ชม. หลังถึงเวลา
-    -- iPhone: ส่งเฉพาะตอนมีมื้อใหม่ (iOS ลบ/แทนที่กล่องเก่าไม่ได้ จะซ้อน) ไม่มีเตือนล่วงหน้า/ถึงเวลา ไม่ส่งซ้ำ
+    -- iPhone: ส่งเฉพาะตอนมีมื้อใหม่ และตอนถูกปัดทิ้ง (iOS ลบ/แทนที่กล่องเก่าไม่ได้ จะซ้อน) ไม่มีเตือนล่วงหน้า/ถึงเวลา
+    -- ปัดหลายกล่องในนาทีเดียวกัน ส่งกลับแค่กล่องเดียว
     -- ทุกครั้งที่ส่ง มือถือแสดงกล่องเสมอ (ไม่ส่งแบบที่ไม่แสดง เพื่อไม่ให้ Android/iPhone ลดความสำคัญหรือยกเลิกการแจ้งเตือน)
     -- และกล่องจะขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
     if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when s.endpoint like 'https://web.push.apple.com/%' then 'ios' when now() >= due_at + interval '6 hours' then 'stale' else floor(extract(epoch from now()) / 600)::text end) then
@@ -114,8 +115,7 @@ end $$;
 -- มือถือแจ้งว่าผู้ใช้ปัดกล่องทิ้ง: ให้รอบถัดไป (ภายใน 1 นาที) ส่งกล่องกลับมา
 create or replace function public.push_dismissed(p_endpoint text)
 returns void language sql security definer set search_path = public as $$
-  update push_subs set status_for = null where endpoint = p_endpoint and status_on and enabled
-    and endpoint not like 'https://web.push.apple.com/%';   -- iPhone: ไม่ส่งกลับหลังปัดทิ้ง
+  update push_subs set status_for = null where endpoint = p_endpoint and status_on and enabled;
 $$;
 grant execute on function public.push_dismissed(text) to anon, authenticated;
 
