@@ -81,11 +81,13 @@ begin
     end if;
     continue when not s.enabled or last_at is null;
     due_at := last_at + make_interval(mins => s.every_min);
-    -- แจ้งเตือนค้าง: ส่งใหม่ (แทนที่อันเดิมเงียบ ๆ) เมื่อมื้อล่าสุดเปลี่ยน และทุก 10 นาทีก่อนถึงเวลา ให้กล่องขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
-    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() < due_at then floor(extract(epoch from now()) / 600)::text else 'late' end) then
+    -- แจ้งเตือนค้าง: ส่งซ้ำเงียบ ๆ จนกว่าจะบันทึกมื้อใหม่ ถ้าเผลอปัดทิ้งจะกลับมาเอง
+    -- ช่วงปกติทุก 5 นาที · ช่วงใกล้ถึง/เลยเวลาทุก 1 นาที · หยุด 6 ชม. หลังถึงเวลา
+    -- และกล่องจะขึ้นไปอยู่บน ๆ พร้อมนับถอยหลัง
+    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 300)::text end) then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'status',
-        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'every', s.every_min);
-      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() < due_at then floor(extract(epoch from now()) / 600)::text else 'late' end where endpoint = s.endpoint;
+        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min);
+      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min || '|' || case when now() >= due_at + interval '6 hours' then 'stale' when now() >= due_at - make_interval(mins => s.lead_min) then floor(extract(epoch from now()) / 60)::text else floor(extract(epoch from now()) / 300)::text end where endpoint = s.endpoint;
     end if;
     k := null;
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then
@@ -98,7 +100,8 @@ begin
     end if;
     if k is not null then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', k,
-        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min);
+        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min,
+        'status', s.status_on);
     end if;
   end loop;
   return jsonb_build_object('vapid_private', cfg.vapid_private, 'items', items);

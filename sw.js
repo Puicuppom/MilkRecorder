@@ -1,5 +1,5 @@
 // MilkRecorder service worker: เปิดแอปได้แม้เน็ตไม่ดี (ข้อมูลยังต้องใช้เน็ตโหลดจาก Supabase)
-const CACHE = 'milkrecorder-v29';
+const CACHE = 'milkrecorder-v30';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -69,7 +69,7 @@ self.addEventListener('push', (e) => {
         requireInteraction: !!d.sticky, data: { url: './', sticky: { title, body } } });
     }
     // เตือนล่วงหน้า/ถึงเวลา: ถ้ามีกล่องค้างอยู่ ใช้กล่องเดียวกัน (เปลี่ยนข้อความ + มีเสียง) ไม่ซ้อนเป็นอีกกล่อง
-    const merge = (await self.registration.getNotifications({ tag: 'milk-status' })).length > 0;
+    const merge = d.merge === true || (await self.registration.getNotifications({ tag: 'milk-status' })).length > 0;
     return self.registration.showNotification(title, { ...base, tag: merge ? 'milk-status' : (d.tag || 'milk-reminder'),
       renotify: true, vibrate: [300, 150, 300, 150, 300], requireInteraction: merge,
       data: merge ? { url: './', sticky: { title, body } } : { url: './' } });

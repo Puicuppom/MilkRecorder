@@ -29,15 +29,22 @@ function leftText(due) {
 
 function message(it) {
   const type = it.note === 'นมแม่' ? '🤱 นมแม่' : it.note === 'นมผง' ? '🍼 นมผง' : '';
-  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}${leftText(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
+  const lastLine0 = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
+  if (it.kind === 'status') {   // ส่งซ้ำเงียบ ๆ: ข้อความตามช่วงเวลา (ปกติ / ใกล้ถึง / ถึงเวลาแล้ว)
+    const left = (new Date(it.due) - Date.now()) / 60000;
+    if (left <= 0) return { title: '🍼 ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
+    if (it.lead && left <= it.lead) return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\n${lastLine0}`, tag: 'milk-status', silent: true, sticky: true };
+    return { title: `🍼 มื้อถัดไป ${hm(it.due)}${leftText(it.due)}`, body: lastLine0, tag: 'milk-status', silent: true, sticky: true };
+  }
   const lastLine = `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`;
   if (it.kind === 'test') {   // ทดสอบ: หน้าตาเหมือนแจ้งเตือนจริง (ถ้ายังไม่มีบันทึก ใช้เวลาตอนนี้แทน)
     it = { ...it, last: it.last || new Date().toISOString(), due: it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString(), amount: it.amount || 0 };
     return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(it.due)}\nล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-test' };
   }
   const body = `ถัดไป ${hm(it.due)}\n${lastLine}`;
-  if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
-  return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
+  const merge = it.status === true;   // เปิดกล่องค้างไว้: ใช้กล่องเดียวกัน (มีเสียง)
+  if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder', merge };
+  return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder', merge };
 }
 
 module.exports = async (req, res) => {
