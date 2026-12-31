@@ -63,29 +63,29 @@ create or replace function public.push_due(p_secret text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   cfg public.push_config;
-  last_at timestamptz; last_amt numeric;
+  last_at timestamptz; last_amt numeric; last_note text;
   s public.push_subs;
   due_at timestamptz; k text;
   items jsonb := '[]'::jsonb;
 begin
   select * into cfg from push_config where id = 1;
   if not found or p_secret is distinct from cfg.cron_secret then return null; end if;
-  select fed_at, amount_oz into last_at, last_amt from milk_feedings where fed_at <= now() order by fed_at desc limit 1;
+  select fed_at, amount_oz, note into last_at, last_amt, last_note from milk_feedings where fed_at <= now() order by fed_at desc limit 1;
 
   for s in select * from push_subs where enabled or test_pending for update loop
     if s.test_pending then
       -- ทดสอบ: ส่งหน้าตาเหมือนแจ้งเตือนจริง โดยใช้มื้อล่าสุดจริง
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'test',
-        'last', last_at, 'due', last_at + make_interval(mins => s.every_min), 'amount', last_amt, 'lead', s.lead_min, 'every', s.every_min);
+        'last', last_at, 'due', last_at + make_interval(mins => s.every_min), 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min);
       update push_subs set test_pending = false where endpoint = s.endpoint;
     end if;
     continue when not s.enabled or last_at is null;
     due_at := last_at + make_interval(mins => s.every_min);
     -- แจ้งเตือนค้าง: ส่งใหม่ (แทนที่อันเดิม) เมื่อมื้อล่าสุดเปลี่ยน
-    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || s.every_min) then
+    if s.status_on and s.status_for is distinct from (last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min) then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', 'status',
-        'due', due_at, 'last', last_at, 'amount', last_amt, 'every', s.every_min);
-      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || s.every_min where endpoint = s.endpoint;
+        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'every', s.every_min);
+      update push_subs set status_for = last_at::text || '|' || last_amt::text || '|' || coalesce(last_note, '') || '|' || s.every_min where endpoint = s.endpoint;
     end if;
     k := null;
     if now() >= due_at and now() < due_at + interval '60 minutes' and s.due_sent_for is distinct from due_at then
@@ -98,7 +98,7 @@ begin
     end if;
     if k is not null then
       items := items || jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', k,
-        'due', due_at, 'last', last_at, 'amount', last_amt, 'lead', s.lead_min, 'every', s.every_min);
+        'due', due_at, 'last', last_at, 'amount', last_amt, 'note', last_note, 'lead', s.lead_min, 'every', s.every_min);
     end if;
   end loop;
   return jsonb_build_object('vapid_private', cfg.vapid_private, 'items', items);

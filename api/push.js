@@ -24,10 +24,11 @@ function message(it) {
   if (it.kind === 'test') {
     const last = it.last || new Date().toISOString();
     const due = it.due || new Date(Date.now() + (it.every || 120) * 60000).toISOString();
-    return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(due)} (ล่าสุด ${hm(last)})`, tag: 'milk-test' };
+    return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body: `ถัดไป ${hm(due)} (ล่าสุด ${hm(last)}${it.note ? ' ' + it.note : ''})`, tag: 'milk-test' };
   }
-  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
-  const body = `ถัดไป ${hm(it.due)} (ล่าสุด ${hm(it.last)})`;
+  const type = it.note === 'นมแม่' ? '🤱 นมแม่' : it.note === 'นมผง' ? '🍼 นมผง' : '';
+  if (it.kind === 'status') return { title: `🍼 มื้อถัดไป ${hm(it.due)}`, body: `ล่าสุด ${hm(it.last)} · ${type ? type + ' ' : ''}${Number(it.amount)} oz`, tag: 'milk-status', silent: true, sticky: true };
+  const body = `ถัดไป ${hm(it.due)} (ล่าสุด ${hm(it.last)}${it.note ? ' ' + it.note : ''})`;
   if (it.kind === 'pre') return { title: '🍼 ใกล้ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
   return { title: '🍼 ถึงเวลากินนมแล้ว!', body, tag: 'milk-reminder' };
 }
