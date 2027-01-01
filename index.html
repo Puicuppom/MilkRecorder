@@ -661,7 +661,8 @@ async function refreshStatus(force = false) {
       body = `ล่าสุด ${timeStr(new Date(last.fed_at))} · ${TYPES.includes(last.note) ? last.note + ' ' : ''}${fmtOz(+last.amount_oz)} oz`;
     const shown = await reg.getNotifications({ tag: 'milk-status' }), open = shown.length > 0;
     // กล่องกำลังเตือน "ใกล้ถึง/ถึงเวลา" อยู่ และยังไม่มีมื้อใหม่: ไม่ทับข้อความเตือน
-    if (!force && open && /ถึงเวลากินนม/.test(shown[0].title) && new Date(last.fed_at).getTime() < (shown[0].timestamp || 0)) return;
+    // (เทียบจากเวลา "ถัดไป" ในกล่อง: ถ้ามีคนบันทึกมื้อใหม่ แม้ย้อนเวลา เวลาถัดไปจะเปลี่ยน และกล่องต้องอัปเดตทันที)
+    if (!force && open && /ถึงเวลากินนม/.test(shown[0].title) && `${shown[0].body}`.includes('ถัดไป ' + timeStr(due))) return;
     const k = last.fed_at + body;
     if (!force && open && statusKey === k) return;
     statusKey = k;
