@@ -56,7 +56,7 @@ module.exports = async (req, res) => {
     const data = await rpc('push_due', { p_secret: secret });
     if (!data || !data.vapid_private) return res.status(401).json({ error: 'bad secret' });
     webpush.setVapidDetails('https://milkrecorder.vercel.app', VAPID_PUBLIC, data.vapid_private);
-    const gone = [];
+    const gone = [], failed = [];
     let sent = 0;
     await Promise.all((data.items || []).map(async (it) => {
       try {
@@ -65,11 +65,11 @@ module.exports = async (req, res) => {
         sent++;
       } catch (e) {
         if (e.statusCode === 404 || e.statusCode === 410) gone.push(it.endpoint);
-        else console.error('push failed', e.statusCode, e.body || e.message);
+        else { failed.push(`${it.endpoint.slice(8, 20)}:${e.statusCode || 'net'}`); console.error('push failed', e.statusCode, e.body || e.message); }
       }
     }));
     if (gone.length) await rpc('push_gone', { p_secret: secret, p_endpoints: gone });
-    res.status(200).json({ sent, gone: gone.length });
+    res.status(200).json({ sent, gone: gone.length, ...(failed.length ? { failed } : {}) });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: String(e.message || e) });
