@@ -145,7 +145,7 @@ applyTheme(); sysDark.addEventListener('change', applyTheme);
   .feed .n{font-size:12px;color:var(--muted)}
   .feed .oz{margin-left:auto;font-weight:600;font-size:17px;white-space:nowrap}
   .feed .oz small{font-weight:400;font-size:12px;color:var(--muted)}
-  .feed .pending{font-size:11px;color:#C99400}
+  .feed .pending{font-size:11px;font-weight:600;color:#fff;background:#D98E04;border-radius:6px;padding:1px 6px;margin-left:4px}
   .empty{text-align:center;color:var(--muted);padding:18px 0;font-size:14px}
 
   /* milk type */
@@ -469,7 +469,8 @@ async function loadData() {
   const { data, error } = await db.from(TABLE).select('id, fed_at, amount_oz, note')
     .gte('fed_at', since.toISOString()).order('fed_at', { ascending: false }).limit(2000);
   if (error) { toast('โหลดข้อมูลไม่ได้: ' + error.message); return; }
-  feedings = [...getQueue().map((q) => ({ ...q, _pending: true })), ...data];
+  const have = new Set(data.map((f) => f.id));   // ถึงฐานข้อมูลแล้วแต่ยังค้างในเครื่อง: ไม่โชว์ซ้ำ
+  feedings = [...getQueue().filter((q) => !have.has(q.id)).map((q) => ({ ...q, _pending: true })), ...data];
   loadedSince = since;
 
   sortFeedings(); renderAll();
@@ -479,13 +480,32 @@ const sortFeedings = () => feedings.sort((a, b) => new Date(b.fed_at) - new Date
 // คิวออฟไลน์: ถ้าบันทึกไม่สำเร็จเพราะเน็ต จะเก็บไว้แล้วส่งให้อัตโนมัติ
 const getQueue = () => { try { return JSON.parse(localStorage.getItem('mr_queue') || '[]'); } catch { return []; } };
 const setQueue = (q) => localStorage.setItem('mr_queue', JSON.stringify(q));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+let flushing = false;
 async function flushQueue() {
+  if (flushing) return;   // ส่งทีละรอบ กันส่งมื้อเดียวกันซ้อนกัน
   const q = getQueue(); if (!q.length) return;
-  const rows = q.map(({ fed_at, amount_oz, note }) => ({ fed_at, amount_oz, note }));
-  const { error } = await db.from(TABLE).insert(rows);
-  if (!error) { setQueue([]); toast(`ส่งบันทึกที่ค้างไว้ ${q.length} รายการแล้ว`); loadData(); }
+  flushing = true;
+  try {
+    // รายการเก่า (ก่อนมี id ในเครื่อง) ให้ id ใหม่ครั้งเดียวแล้วเก็บไว้ ส่งซ้ำกี่รอบก็เป็นมื้อเดิม
+    if (q.some((x) => !UUID_RE.test(x.id))) { q.forEach((x) => { if (!UUID_RE.test(x.id)) x.id = newId(); }); setQueue(q); }
+    const rows = q.map(({ id, fed_at, amount_oz, note }) => ({ id, fed_at, amount_oz, note }));
+    const { error } = await db.from(TABLE).upsert(rows, { onConflict: 'id', ignoreDuplicates: true });
+    if (!error) {
+      const sent = new Set(rows.map((r) => r.id));
+      setQueue(getQueue().filter((x) => !sent.has(x.id)));
+      toast(`ส่งบันทึกที่ค้างไว้ ${q.length} รายการแล้ว`); loadData();
+    }
+  } finally { flushing = false; }
 }
 window.addEventListener('online', flushQueue);
+setInterval(() => { if (started && !document.hidden && getQueue().length) flushQueue(); }, 15000);
 
 // กันบันทึกซ้ำ: หามื้อที่ห่างจากเวลานี้ไม่ถึง 30 นาที (ถามเซิร์ฟเวอร์ก่อน เผื่ออีกเครื่องเพิ่งบันทึก · ช้าเกิน 2.5 วิ ใช้ข้อมูลในเครื่อง)
 const DUP_MIN = 30;
@@ -517,17 +537,17 @@ function askDuplicate(f, when) {
 }
 
 async function saveFeeding(when = new Date()) {
-  const row = { fed_at: when.toISOString(), amount_oz: amount, note: milkType };
+  // id สร้างในเครื่อง: ถ้าส่งซ้ำ (เน็ตหลุดหลังบันทึกไปแล้ว) ฐานข้อมูลจะรู้ว่าเป็นมื้อเดิม ไม่บันทึกซ้ำ
+  const row = { id: newId(), fed_at: when.toISOString(), amount_oz: amount, note: milkType };
   const btn = $('save-btn'); btn.disabled = true;
   const near = await findNearby(when);
   if (near && !(await askDuplicate(near, when))) { btn.disabled = false; loadData(); return; }
   const { data, error } = await db.from(TABLE).insert(row).select('id, fed_at, amount_oz, note').single();
   btn.disabled = false;
   if (error) {
-    if (!navigator.onLine || /fetch|network/i.test(error.message)) {
-      const local = { ...row, id: 'local-' + Date.now() };
-      setQueue([...getQueue(), local]); feedings.push({ ...local, _pending: true });
-      toast('ไม่มีเน็ต: เก็บไว้ในเครื่อง จะส่งให้อัตโนมัติ');
+    if (!navigator.onLine || /fetch|network|timeout|abort/i.test(error.message)) {
+      setQueue([...getQueue(), row]); feedings.push({ ...row, _pending: true });
+      toast('เน็ตไม่ดี: เก็บไว้ในเครื่องก่อน จะลองส่งทุก 15 วินาทีระหว่างเปิดแอป', null, null, 6000);
     } else { toast('บันทึกไม่สำเร็จ: ' + error.message); return; }
   } else {
     feedings.push(data);
@@ -632,7 +652,7 @@ function feedRow(f, withDate = false) {
   return `<div class="swipe"><div class="swipe-bg">🗑 ลบ</div><div class="feed" data-id="${esc(f.id)}">
     <div class="dot">${typeIcon(f.note)}</div>
     <div><div class="t">${timeStr(d)} น.</div>
-      <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${typeTag(f.note)}${gp ? `<span class="gap">ห่างมื้อก่อน ${gapText(gp)}</span>` : ''}${f._pending ? ' <span class="pending">• รอส่ง</span>' : ''}</div></div>
+      <div class="n">${withDate ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' · ' : ''}${typeTag(f.note)}${gp ? `<span class="gap">ห่างมื้อก่อน ${gapText(gp)}</span>` : ''}${f._pending ? ' <span class="pending">⏳ ยังไม่ได้ส่ง</span>' : ''}</div></div>
     <div class="oz">${fmtOz(+f.amount_oz)} <small>oz</small></div></div></div>`;
 }
 // จำปริมาณนม: ตั้งเป็นปริมาณของมื้อล่าสุดทุกครั้งที่มื้อล่าสุดเปลี่ยน (เพิ่ม/แก้/ลบ จากเครื่องไหนก็ได้)
