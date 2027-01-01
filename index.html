@@ -16,14 +16,39 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<script>
+// ธีม: ตามมือถือ ยกเว้นกดเลือกเองในแอป
+const sysDark = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  let t = null; try { t = localStorage.getItem('mr_theme'); } catch {}
+  t = t || (sysDark.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#15131F' : '#F7C9D4';
+}
+applyTheme(); sysDark.addEventListener('change', applyTheme);
+</script>
 <style>
   :root{
     --bg1:#FFE3EA; --bg2:#E3E9FF;
     --card:#ffffffd9; --ink:#3D3A5C; --muted:#8A87A6;
     --pink:#FF7A9A; --pink-soft:#FFE0E8; --blue:#7A9CFA; --blue-soft:#E4EBFF;
     --milk:#FFF6E5; --ok:#3DBE8B; --danger:#F0607A;
+    --surface:#fff; --on-ink:#fff; --line:#F0EDF7; --line2:#ECE8F6; --soft:#F2F0FA; --soft2:#F7F5FC; --nav:#ffffffeb;
+    --pink-ink:#D9456B; --blue-ink:#4C6FD8; --time-ink:#6A63A8; --amber-soft:#FFF3DC; --danger-soft:#FFE6EA; --switch:#DDD8EE; --toast-act:#FFC2D0;
     --r:22px; --shadow:0 8px 24px rgba(90,80,140,.12);
   }
+  /* โหมดมืด */
+  :root[data-theme=dark]{
+    color-scheme:dark;
+    --bg1:#15131F; --bg2:#12141F;
+    --card:#211F2E; --ink:#E4E1F0; --muted:#9C98B5;
+    --pink-soft:#43293A; --blue-soft:#2A3253; --milk:#38313A; --danger:#E0566F;
+    --surface:#211F2E; --on-ink:#1B1926; --line:#302D40; --line2:#3B384D; --soft:#2E2B3E; --soft2:#292637; --nav:#1B1926f2;
+    --pink-ink:#FF9DB3; --blue-ink:#A3B9FF; --time-ink:#B7B0E6; --amber-soft:#3A3226; --danger-soft:#43262F; --switch:#4A465F; --toast-act:#B3264E;
+    --shadow:0 8px 24px rgba(0,0,0,.3);
+  }
+  [data-theme=dark] .save-btn{filter:brightness(.85);box-shadow:none}
+  [data-theme=dark] :is(header img,.login .logo){filter:brightness(.85)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;min-height:100%}
   body{
@@ -52,8 +77,8 @@
   .stat .val{font-size:26px;font-weight:600;line-height:1.2}
   .stat .val small{font-size:13px;font-weight:400;color:var(--muted)}
   .stat .sub{font-size:12px;color:var(--muted)}
-  .stat.pink{background:linear-gradient(140deg,#fff,var(--pink-soft))}
-  .stat.blue{background:linear-gradient(140deg,#fff,var(--blue-soft))}
+  .stat.pink{background:linear-gradient(140deg,var(--surface),var(--pink-soft))}
+  .stat.blue{background:linear-gradient(140deg,var(--surface),var(--blue-soft))}
 
   /* stepper */
   .stepper-title{text-align:center;font-size:14px;color:var(--muted);margin-bottom:6px}
@@ -67,16 +92,16 @@
   .amount .unit{font-size:15px;color:var(--muted)}
   .amount .ml{font-size:12px;color:var(--muted);font-weight:300}
   .chips{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
-  .chip{padding:7px 14px;border-radius:999px;background:#fff;border:1.5px solid #ECE8F6;font-size:14px}
-  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip{padding:7px 14px;border-radius:999px;background:var(--surface);border:1.5px solid var(--line2);font-size:14px}
+  .chip.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 
-  .time-row{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px dashed #E6E2F2}
+  .time-row{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line2)}
   .time-row .lbl{font-size:14px;color:var(--muted)}
-  .seg{display:flex;background:#F2F0FA;border-radius:14px;padding:3px;margin-left:auto}
+  .seg{display:flex;background:var(--soft);border-radius:14px;padding:3px;margin-left:auto}
   .seg button{padding:6px 12px;border-radius:11px;font-size:13px;color:var(--muted)}
-  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.06)}
+  .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.06)}
   input[type=datetime-local],input[type=time],input[type=text],input[type=email],input[type=password]{
-    width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid #ECE8F6;background:#fff;font-size:16px;outline:none}
+    width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line2);background:var(--surface);font-size:16px;outline:none}
   input:focus{border-color:var(--blue)}
   .mt8{margin-top:8px}.mt12{margin-top:12px}
 
@@ -88,7 +113,7 @@
   .save-bar{margin-bottom:14px}
   .save-inner{max-width:448px;margin:0 auto;display:flex;gap:10px}
   .save-inner .save-btn{flex:1;padding:22px 18px}
-  .time-btn{width:84px;flex:none;border-radius:22px;background:#fff;border:2px solid #E3DDF5;color:#6A63A8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;box-shadow:var(--shadow)}
+  .time-btn{width:84px;flex:none;border-radius:22px;background:var(--surface);border:2px solid var(--line2);color:var(--time-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;box-shadow:var(--shadow)}
   .time-btn svg{width:24px;height:24px;stroke:currentColor}
   .time-btn:active{transform:scale(.96)}
 
@@ -96,11 +121,11 @@
   .sec-title{display:flex;align-items:baseline;justify-content:space-between;margin:20px 4px 10px}
   .sec-title h2{font-size:16px;font-weight:500;margin:0}
   .sec-title span{font-size:13px;color:var(--muted)}
-  .feed{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #F0EDF7}
-  .swipe{position:relative;overflow:hidden;border-bottom:1px solid #F0EDF7}
+  .feed{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+  .swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
   .swipe:last-child{border-bottom:0}
   .swipe-bg{position:absolute;inset:0;background:linear-gradient(90deg,#FFB3C0,var(--danger));color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:20px;font-size:15px;font-weight:500;border-radius:14px;opacity:0}
-  .swipe .feed{background:#fff;touch-action:pan-y;position:relative;border-bottom:0;padding-left:6px;padding-right:6px}
+  .swipe .feed{background:var(--surface);touch-action:pan-y;position:relative;border-bottom:0;padding-left:6px;padding-right:6px}
   .swipe .feed.anim{transition:transform .2s ease}
   .feed .dot{width:42px;height:42px;border-radius:14px;background:var(--milk);display:grid;place-items:center;font-size:20px;flex:none}
   .feed .t{font-weight:500;font-size:17px}
@@ -112,13 +137,13 @@
 
   /* milk type */
   .type-row{display:flex;gap:10px;margin-top:12px}
-  .type-btn{flex:1;padding:12px 8px;border-radius:16px;border:2px solid #ECE8F6;background:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .12s}
+  .type-btn{flex:1;padding:12px 8px;border-radius:16px;border:2px solid var(--line2);background:var(--surface);font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .12s}
   .type-btn .e{font-size:22px}
-  .type-btn.on[data-t="นมแม่"]{border-color:var(--pink);background:var(--pink-soft);color:#D9456B}
-  .type-btn.on[data-t="นมผง"]{border-color:var(--blue);background:var(--blue-soft);color:#4C6FD8}
+  .type-btn.on[data-t="นมแม่"]{border-color:var(--pink);background:var(--pink-soft);color:var(--pink-ink)}
+  .type-btn.on[data-t="นมผง"]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-ink)}
   .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:8px}
-  .tag.m{background:var(--pink-soft);color:#D9456B}
-  .tag.f{background:var(--blue-soft);color:#4C6FD8}
+  .tag.m{background:var(--pink-soft);color:var(--pink-ink)}
+  .tag.f{background:var(--blue-soft);color:var(--blue-ink)}
   .split{font-size:12px;color:var(--muted);margin:-2px 0 6px}
 
   /* clock */
@@ -129,7 +154,7 @@
   @keyframes blink{50%{opacity:.25}}
   .clock .dt{font-size:13px;opacity:.75;font-weight:300;margin-top:6px}
 
-  .stat.gap-card{background:linear-gradient(140deg,#fff,#FFF3DC)}
+  .stat.gap-card{background:linear-gradient(140deg,var(--surface),var(--amber-soft))}
   .row.tri{gap:8px}
   .row.tri .stat{padding:12px 10px;min-width:0}
   .row.tri .val{font-size:22px;white-space:nowrap}
@@ -137,22 +162,22 @@
   .row.tri .lbl,.row.tri .sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .feed .gap{font-size:11px;color:var(--muted);font-weight:300;margin-left:6px}
   /* reminder */
-  #remind-dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid #fff;display:none}
+  #remind-dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--surface);display:none}
   #remind-dot.on{display:block}
   .clock .next{margin-top:10px;display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);padding:6px 14px;border-radius:999px;font-size:14px}
   .clock .next b{font-weight:500}
   .clock.soon{background:linear-gradient(135deg,#E25B84,#9B6BD9);animation:glow 1.6s ease-in-out infinite}
   .clock.late{background:linear-gradient(135deg,#D9365E,#B0306A)}
   @keyframes glow{50%{box-shadow:0 0 0 6px rgba(255,122,154,.25),var(--shadow)}}
-  .set-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #F0EDF7;gap:10px}
+  .set-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);gap:10px}
   .set-row:last-of-type{border-bottom:0}
   .set-row .l{font-size:15px}
   .set-row .l small{display:block;color:var(--muted);font-size:12px;font-weight:300}
   .mini-step{display:flex;align-items:center;gap:10px}
-  .mini-step button{width:40px;height:40px;border-radius:12px;background:#F2F0FA;font-size:22px}
+  .mini-step button{width:40px;height:40px;border-radius:12px;background:var(--soft);font-size:22px}
   .mini-step b{min-width:64px;text-align:center;font-weight:600;font-size:18px}
-  .switch{width:54px;height:32px;border-radius:999px;background:#DDD8EE;position:relative;transition:background .15s;flex:none}
-  .switch::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.15);transition:left .15s}
+  .switch{width:54px;height:32px;border-radius:999px;background:var(--switch);position:relative;transition:background .15s;flex:none}
+  .switch::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#FFF;box-shadow:0 2px 4px rgba(0,0,0,.15);transition:left .15s}
   .switch.on{background:var(--ok)}
   .switch.on::after{left:25px}
   .hint{font-size:12px;color:var(--muted);font-weight:300;margin-top:10px;line-height:1.5}
@@ -160,11 +185,11 @@
   /* report */
   .chart{display:flex;align-items:flex-end;gap:4px;height:180px;position:relative}
   .chart .avg{position:absolute;left:0;right:0;border-top:1.5px dashed #FF9DB3;pointer-events:none}
-  .chart .avg span{position:absolute;left:0;top:-16px;font-size:10px;color:var(--pink);background:#fff;padding:0 4px;border-radius:6px}
+  .chart .avg span{position:absolute;left:0;top:-16px;font-size:10px;color:var(--pink);background:var(--surface);padding:0 4px;border-radius:6px}
   .col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;padding:0}
   .col .v{font-size:10px;color:var(--muted);white-space:nowrap;height:13px;line-height:13px}
   .col .b{width:100%;max-width:34px;min-height:3px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,#FFB3C4,var(--blue));opacity:.55;transition:opacity .15s}
-  .col.empty .b{background:#ECE8F6;opacity:1}
+  .col.empty .b{background:var(--line2);opacity:1}
   .col.sel .b{opacity:1;box-shadow:0 4px 10px rgba(122,156,250,.35)}
   .col .d{font-size:10px;color:var(--muted);white-space:nowrap;height:13px;line-height:13px}
   .col.sel .d{color:var(--ink);font-weight:500}
@@ -172,7 +197,7 @@
   .col{position:relative;border-radius:8px}
   .chart.dense .col.sel{background:rgba(122,156,250,.12)}
   .chart.dense .col.sel .d{color:var(--pink);font-weight:600;overflow:visible}
-  .tip{position:absolute;z-index:2;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:12px;white-space:nowrap;padding:4px 9px;border-radius:10px;pointer-events:none;box-shadow:var(--shadow)}
+  .tip{position:absolute;z-index:2;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);font-size:12px;white-space:nowrap;padding:4px 9px;border-radius:10px;pointer-events:none;box-shadow:var(--shadow)}
   .tip::after{content:'';position:absolute;left:var(--ax,50%);bottom:-4px;width:8px;height:8px;background:var(--ink);transform:translateX(-50%) rotate(45deg)}
   .detail-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
   .detail-head b{font-weight:500;font-size:16px}
@@ -181,11 +206,11 @@
   /* calendar */
   .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
   .cal-head h2{font-size:17px;font-weight:600}
-  .cal-head button{width:40px;height:40px;border-radius:12px;background:#F2F0FA;font-size:20px;color:var(--ink)}
+  .cal-head button{width:40px;height:40px;border-radius:12px;background:var(--soft);font-size:20px;color:var(--ink)}
   .cal-head button:disabled{opacity:.3}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
   .cal-grid .wd{font-size:11px;color:var(--muted);text-align:center;padding-bottom:4px}
-  .cal-grid .day{aspect-ratio:1/1.1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#F7F5FC;padding:0;min-width:0;border:2px solid transparent}
+  .cal-grid .day{aspect-ratio:1/1.1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:var(--soft2);padding:0;min-width:0;border:2px solid transparent}
   .cal-grid .day .n{font-size:12px;color:var(--muted);line-height:1}
   .cal-grid .day .o{font-size:12px;font-weight:700;color:#B4245A;line-height:1.1;background:rgba(255,255,255,.9);border-radius:8px;padding:1px 4px;margin-top:2px;white-space:nowrap}
   .cal-grid .day.has .n{color:var(--ink);font-weight:500}
@@ -197,11 +222,11 @@
   .cal-legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
   .ranges{display:flex;gap:8px;margin-bottom:14px}
   .ranges button{flex:1;padding:10px;border-radius:14px;background:var(--card);font-size:14px;box-shadow:var(--shadow)}
-  .ranges button.on{background:var(--ink);color:#fff}
+  .ranges button.on{background:var(--ink);color:var(--on-ink)}
 
   /* bottom nav */
   nav{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));
-    background:#ffffffeb;backdrop-filter:blur(14px);box-shadow:0 -6px 20px rgba(90,80,140,.08);display:flex;justify-content:center;gap:8px;z-index:10}
+    background:var(--nav);backdrop-filter:blur(14px);box-shadow:0 -6px 20px rgba(90,80,140,.08);display:flex;justify-content:center;gap:8px;z-index:10}
   nav button{flex:1;max-width:220px;padding:8px;border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
   nav button svg{width:24px;height:24px;stroke:currentColor}
   nav button.on{color:var(--pink);background:var(--pink-soft)}
@@ -214,16 +239,16 @@
 
   /* modal + toast */
   .modal-bg{position:fixed;inset:0;background:rgba(40,35,70,.35);display:flex;align-items:flex-end;justify-content:center;z-index:30}
-  .modal{background:#fff;width:100%;max-width:480px;border-radius:26px 26px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));animation:up .2s ease}
+  .modal{background:var(--surface);width:100%;max-width:480px;border-radius:26px 26px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));animation:up .2s ease}
   @keyframes up{from{transform:translateY(40px);opacity:0}}
   .modal h3{margin:0 0 14px;font-weight:500}
   .btn-row{display:flex;gap:10px;margin-top:16px}
-  .btn{flex:1;padding:14px;border-radius:16px;font-size:16px;background:#F2F0FA}
-  .btn.primary{background:var(--ink);color:#fff}
-  .btn.danger{background:#FFE6EA;color:var(--danger)}
-  .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;
-    padding:12px 16px;border-radius:16px;font-size:14px;z-index:40;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow);max-width:92vw}
-  .toast button{color:#FFC2D0;font-weight:500}
+  .btn{flex:1;padding:14px;border-radius:16px;font-size:16px;background:var(--soft)}
+  .btn.primary{background:var(--ink);color:var(--on-ink)}
+  .btn.danger{background:var(--danger-soft);color:var(--danger)}
+  .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--on-ink);
+    padding:12px 16px;border-radius:16px;font-size:14px;z-index:40;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow);width:max-content;max-width:92vw}
+  .toast button{color:var(--toast-act);font-weight:500;white-space:nowrap}
   .pop{animation:pop .5s ease}
   @keyframes pop{30%{transform:scale(1.08)}}
 </style>
@@ -248,6 +273,7 @@
     <img src="icon-192.png" alt="">
     <div><h1>MilkRecorder</h1><small>บันทึกการกินนมของลูก</small></div>
     <div class="sp"></div>
+    <button class="icon-btn" id="theme-btn" title="โหมดมืด/สว่าง" aria-label="สลับโหมดมืด/สว่าง" style="margin-right:8px"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <button class="icon-btn" id="remind-btn" title="ตั้งเตือน" style="margin-right:8px;position:relative"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i id="remind-dot"></i></button>
     <button class="icon-btn" id="logout-btn" title="ออกจากระบบ">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
@@ -294,7 +320,7 @@
         <button class="step-btn plus" id="plus" aria-label="เพิ่ม 0.5 ออนซ์">+</button>
       </div>
 
-      <div class="type-row" id="type-row" style="margin-top:16px;padding-top:14px;border-top:1px dashed #E6E2F2">
+      <div class="type-row" id="type-row" style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line2)">
         <button class="type-btn" data-t="นมผง"><span class="e">🍼</span>นมผง</button>
         <button class="type-btn" data-t="นมแม่"><span class="e">🤱</span>นมแม่</button>
       </div>
@@ -381,6 +407,12 @@ function setType(t) {
   document.querySelectorAll('#type-row .type-btn').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
 }
 
+$('theme-btn').onclick = () => {   // เลือกตรงกับของมือถือ = กลับไปเปลี่ยนตามมือถือ
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  if (next === (sysDark.matches ? 'dark' : 'light')) localStorage.removeItem('mr_theme'); else localStorage.setItem('mr_theme', next);
+  applyTheme();
+};
+
 // ===== Toast & modal =====
 function toast(msg, actionLabel, action, ms = 3500) {
   const root = $('toast-root');
@@ -437,9 +469,40 @@ async function flushQueue() {
 }
 window.addEventListener('online', flushQueue);
 
+// กันบันทึกซ้ำ: หามื้อที่ห่างจากเวลานี้ไม่ถึง 30 นาที (ถามเซิร์ฟเวอร์ก่อน เผื่ออีกเครื่องเพิ่งบันทึก · ช้าเกิน 2.5 วิ ใช้ข้อมูลในเครื่อง)
+const DUP_MIN = 30;
+async function findNearby(when) {
+  const span = DUP_MIN * 60000, at = (ms) => new Date(when.getTime() + ms).toISOString();
+  let list = feedings;
+  try {
+    const { data } = await withTimeout(db.from(TABLE).select('id, fed_at, amount_oz, note').gt('fed_at', at(-span)).lt('fed_at', at(span)), 2500, 'timeout');
+    if (data) list = [...data, ...feedings.filter((f) => f._pending)];
+  } catch {}
+  const dist = (f) => Math.abs(new Date(f.fed_at) - when);
+  return list.filter((f) => dist(f) < span).sort((a, b) => dist(a) - dist(b))[0] || null;
+}
+function askDuplicate(f, when) {
+  const d = new Date(f.fed_at), mins = Math.round(Math.abs(when - d) / 60000);
+  $('toast-root').innerHTML = '';   // ไม่ให้ข้อความเก่าบังคำถาม
+  return new Promise((done) => {
+    $('modal-root').innerHTML = `<div class="modal-bg"><div class="modal" style="text-align:center">
+      <div style="font-size:40px">🍼</div>
+      <h3 style="margin:6px 0 4px">มีมื้อใกล้กันอยู่แล้ว</h3>
+      <div style="font-size:17px;font-weight:500">${timeStr(d)} น. · ${fmtOz(+f.amount_oz)} oz ${f.note ? '· ' + esc(f.note) : ''}</div>
+      <div style="color:var(--muted);font-size:14px;margin-top:4px">${mins < 1 ? 'เวลาเดียวกับมื้อที่กำลังบันทึก' : `ห่างจากมื้อที่กำลังบันทึก ${mins} นาที`}</div>
+      <div class="btn-row"><button class="btn" id="dup-no">ไม่บันทึก</button><button class="btn primary" id="dup-yes">บันทึกเพิ่ม</button></div>
+    </div></div>`;
+    const end = (v) => { closeModal(); done(v); };
+    $('dup-no').onclick = () => end(false); $('dup-yes').onclick = () => end(true);
+    document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) end(false); };
+  });
+}
+
 async function saveFeeding(when = new Date()) {
   const row = { fed_at: when.toISOString(), amount_oz: amount, note: milkType };
   const btn = $('save-btn'); btn.disabled = true;
+  const near = await findNearby(when);
+  if (near && !(await askDuplicate(near, when))) { btn.disabled = false; loadData(); return; }
   const { data, error } = await db.from(TABLE).insert(row).select('id, fed_at, amount_oz, note').single();
   btn.disabled = false;
   if (error) {
@@ -450,7 +513,7 @@ async function saveFeeding(when = new Date()) {
     } else { toast('บันทึกไม่สำเร็จ: ' + error.message); return; }
   } else {
     feedings.push(data);
-    toast(`บันทึกแล้ว ${fmtOz(amount)} ออนซ์ เวลา ${timeStr(when)} น.`);
+    toast(`บันทึกแล้ว ${fmtOz(row.amount_oz)} ออนซ์ เวลา ${timeStr(when)} น.`, 'เลิกทำ', () => deleteFeeding(data), 6000);
     if (navigator.vibrate) navigator.vibrate(30);
   }
   setType('นมผง');   // มื้อหน้ากลับเป็นนมผง
@@ -932,7 +995,7 @@ $('remind-btn').onclick = () => {
   document.querySelector('.modal-bg').onclick = (e) => { if (e.target.classList.contains('modal-bg')) closeModal(); };
   const apply = async (test) => {
     const bt = $('r-test'), bs = $('r-save'), hint = $('r-hint');
-    const show = (html, cls) => { hint.innerHTML = html; hint.style.color = cls === 'err' ? '#D9365E' : ''; };
+    const show = (html, cls) => { hint.innerHTML = html; hint.style.color = cls === 'err' ? 'var(--danger)' : ''; };
     pushStep = (m) => show('⏳ ' + esc(m));
     bt.disabled = bs.disabled = true;
     if (test) r.on = true;
